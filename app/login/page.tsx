@@ -3,21 +3,25 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { supabase } from "@/lib/supabase";
 
 export default function LoginPage() {
+  const router = useRouter();
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState("");
-  const [messageType, setMessageType] = useState<"error" | "success">("error");
+  const [submitting, setSubmitting] = useState(false);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setMessage("");
 
-    const normalizedEmail = email.trim();
+    const normalizedEmail = email.trim().toLowerCase();
 
     if (!normalizedEmail || !password) {
-      setMessageType("error");
       setMessage("Email dan password wajib diisi.");
       return;
     }
@@ -25,15 +29,73 @@ export default function LoginPage() {
     const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
     if (!emailPattern.test(normalizedEmail)) {
-      setMessageType("error");
       setMessage("Format alamat email tidak valid.");
       return;
     }
 
-    setMessageType("success");
-    setMessage(
-      "Form login berhasil divalidasi. Autentikasi akun akan tersedia setelah integrasi backend.",
-    );
+    if (!supabase) {
+      setMessage("Konfigurasi Supabase belum tersedia.");
+      return;
+    }
+
+    setSubmitting(true);
+
+    try {
+      // 1. Autentikasi pengguna
+      const { data: authData, error: authError } =
+        await supabase.auth.signInWithPassword({
+          email: normalizedEmail,
+          password,
+        });
+
+      if (authError) {
+        throw new Error(
+          "Email atau password salah. Periksa kembali akun Anda.",
+        );
+      }
+
+      const user = authData.user;
+
+      if (!user) {
+        throw new Error("Identitas pengguna tidak ditemukan.");
+      }
+
+      // 2. Periksa role Staff atau Admin
+      const { data: profile, error: profileError } = await supabase
+        .from("staff_profiles")
+        .select("user_id, display_name, role")
+        .eq("user_id", user.id)
+        .maybeSingle();
+
+      if (profileError) {
+        await supabase.auth.signOut();
+        throw new Error(
+          "Gagal memeriksa hak akses akun. Periksa konfigurasi RLS staff_profiles.",
+        );
+      }
+
+      // 3. Arahkan berdasarkan role
+      if (profile?.role === "admin") {
+        router.replace("/admin");
+        return;
+      }
+
+      if (profile?.role === "staff") {
+        router.replace("/staff");
+        return;
+      }
+
+      // 4. Pengguna tanpa profil Staff/Admin dianggap pelanggan
+      router.replace("/account");
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Terjadi kesalahan saat login.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -117,7 +179,7 @@ export default function LoginPage() {
                   setMessage("");
                 }}
                 placeholder="nama@email.com"
-                autoComplete="email"
+                autoComplete="username"
                 autoCapitalize="none"
                 spellCheck={false}
                 required
@@ -160,19 +222,20 @@ export default function LoginPage() {
               </div>
             </div>
 
-            <button className="primary wide auth-submit" type="submit">
-              Masuk ke akun <span>→</span>
-            </button>
-
             {message && (
-              <div
-                className="auth-feedback"
-                role={messageType === "error" ? "alert" : "status"}
-                aria-live="polite"
-              >
+              <div className="auth-feedback" role="alert" aria-live="polite">
                 {message}
               </div>
             )}
+
+            <button
+              className="primary wide auth-submit"
+              type="submit"
+              disabled={submitting}
+            >
+              {submitting ? "Memeriksa akun..." : "Masuk ke akun"}
+              <span>→</span>
+            </button>
           </form>
 
           <div className="auth-divider">
@@ -192,8 +255,8 @@ export default function LoginPage() {
           <div className="auth-demo-notice">
             <span>ⓘ</span>
             <p>
-              Mode demonstrasi UI. Login belum terhubung dengan autentikasi
-              database.
+              Sistem login menggunakan Supabase. Tujuan akses ditentukan
+              berdasarkan hak akses akun.
             </p>
           </div>
         </div>

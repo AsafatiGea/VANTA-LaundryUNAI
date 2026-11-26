@@ -1,106 +1,52 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
+import { supabase } from "@/lib/supabase";
 
-type LaundryStatus =
-  | "Menunggu pembayaran"
-  | "Diterima"
-  | "Diproses"
-  | "Selesai"
-  | "Diambil";
+type Service = {
+  service_code: string;
+  service_name: string;
+  price_per_kg: number;
+  active: boolean;
+};
+
+type CatalogItem = {
+  item_code: string;
+  item_name: string;
+  variant: string | null;
+  price: number;
+  active: boolean;
+};
+
+type OrderItem = {
+  item_name: string | null;
+  quantity: number;
+  line_total: number | null;
+};
 
 type Order = {
-  id: number;
-  code: string | null;
-  customer: string;
-  phone: string;
-  service: string;
-  weight: number;
-  total: number | null;
-  payment: "Menunggu" | "Lunas";
-  status: LaundryStatus;
-  date: string;
+  id: string;
+  ticket_code: string | null;
+  customer_name: string | null;
+  customer_phone: string | null;
+  service_code: string | null;
+  weight_kg: number | null;
+  total_amount: number | null;
+  status: string;
+  payment_status: string;
+  created_at: string;
+  ticket_items?: OrderItem[];
 };
 
 type ItemInput = {
-  type: string;
+  item_code: string;
   quantity: number;
   notes: string;
 };
 
-const ITEM_TYPES = [
-  "Pakaian biasa",
-  "Sleeping bag",
-  "Handuk",
-  "Selimut kecil",
-  "Selimut besar",
-  "Sprei",
-  "Bed cover",
-  "Jaket",
-  "Boneka",
-  "Lainnya",
-];
-
-const SERVICES = ["Cuci Saja", "Cuci dan Lipat", "Cuci, Setrika, dan Lipat"];
-
-const INITIAL_ORDERS: Order[] = [
-  {
-    id: 1,
-    code: "VNT-00125",
-    customer: "Pelanggan A",
-    phone: "081234567890",
-    service: "Cuci dan Lipat",
-    weight: 3,
-    total: 25000,
-    payment: "Lunas",
-    status: "Diproses",
-    date: "26 Nov 2026, 08.30",
-  },
-  {
-    id: 2,
-    code: "VNT-00124",
-    customer: "Pelanggan B",
-    phone: "081234567891",
-    service: "Cuci, Setrika, dan Lipat",
-    weight: 4,
-    total: 35000,
-    payment: "Lunas",
-    status: "Selesai",
-    date: "26 Nov 2026, 09.15",
-  },
-  {
-    id: 3,
-    code: "VNT-00123",
-    customer: "Pelanggan C",
-    phone: "081234567892",
-    service: "Cuci Saja",
-    weight: 2,
-    total: 18000,
-    payment: "Lunas",
-    status: "Diterima",
-    date: "25 Nov 2026, 13.20",
-  },
-  {
-    id: 4,
-    code: null,
-    customer: "Pelanggan D",
-    phone: "081234567893",
-    service: "Cuci dan Lipat",
-    weight: 3,
-    total: null,
-    payment: "Menunggu",
-    status: "Menunggu pembayaran",
-    date: "25 Nov 2026, 14.10",
-  },
-];
-
-const EMPTY_ITEM: ItemInput = {
-  type: "Pakaian biasa",
-  quantity: 1,
-  notes: "",
-};
+const STATUSES = ["Diterima", "Diproses", "Selesai", "Diambil"];
 
 const money = (value: number) =>
   new Intl.NumberFormat("id-ID", {
@@ -109,75 +55,228 @@ const money = (value: number) =>
     maximumFractionDigits: 0,
   }).format(value);
 
+const dateFormat = (value: string) =>
+  new Date(value).toLocaleString("id-ID", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+
 export default function Staff() {
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [orders, setOrders] = useState(INITIAL_ORDERS);
-
   const [message, setMessage] = useState("");
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [services, setServices] = useState<Service[]>([]);
+  const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("Semua");
   const [showForm, setShowForm] = useState(true);
 
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
-  const [service, setService] = useState(SERVICES[0]);
+  const [serviceCode, setServiceCode] = useState("");
   const [weight, setWeight] = useState("");
-  const [estimated, setEstimated] = useState("");
   const [note, setNote] = useState("");
-  const [items, setItems] = useState<ItemInput[]>([{ ...EMPTY_ITEM }]);
+  const [items, setItems] = useState<ItemInput[]>([]);
 
-  const filteredOrders = useMemo(() => {
-    const query = search.toLowerCase();
+  const loadDashboard = useCallback(async () => {
+    if (!supabase) return;
 
-    return orders.filter((order) => {
-      const matchesSearch =
-        (order.code || "belum terbit").toLowerCase().includes(query) ||
-        order.customer.toLowerCase().includes(query) ||
-        order.phone.includes(query);
+    setLoading(true);
 
-      const matchesStatus =
-        statusFilter === "Semua" || order.status === statusFilter;
+    try {
+      const [ordersResult, servicesResult, itemsResult] = await Promise.all([
+        supabase
+          .from("tickets")
+          .select(
+            `
+              id,
+              ticket_code,
+              customer_name,
+              customer_phone,
+              service_code,
+              weight_kg,
+              total_amount,
+              status,
+              payment_status,
+              created_at,
+              ticket_items (
+                item_name,
+                quantity,
+                line_total
+              )
+            `,
+          )
+          .order("created_at", { ascending: false }),
 
-      return matchesSearch && matchesStatus;
-    });
-  }, [orders, search, statusFilter]);
+        supabase
+          .from("service_catalog")
+          .select("service_code,service_name,price_per_kg,active")
+          .eq("active", true)
+          .order("service_code"),
 
-  const stats = useMemo(
-    () => ({
-      total: orders.length,
-      received: orders.filter((order) => order.status === "Diterima").length,
-      processing: orders.filter((order) => order.status === "Diproses").length,
-      completed: orders.filter(
-        (order) => order.status === "Selesai" || order.status === "Diambil",
-      ).length,
-      unpaid: orders.filter((order) => order.payment === "Menunggu").length,
-    }),
-    [orders],
-  );
+        supabase
+          .from("item_catalog")
+          .select("item_code,item_name,variant,price,active")
+          .eq("active", true)
+          .order("item_name"),
+      ]);
 
-  function handleLogin(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+      if (ordersResult.error) throw ordersResult.error;
+      if (servicesResult.error) throw servicesResult.error;
+      if (itemsResult.error) throw itemsResult.error;
+
+      setOrders((ordersResult.data ?? []) as Order[]);
+      setServices((servicesResult.data ?? []) as Service[]);
+      setCatalog((itemsResult.data ?? []) as CatalogItem[]);
+
+      if (!serviceCode && servicesResult.data?.length) {
+        setServiceCode(servicesResult.data[0].service_code);
+      }
+    } catch (error) {
+      console.error(error);
+      setMessage(
+        error instanceof Error
+          ? `Gagal mengambil data: ${error.message}`
+          : "Gagal mengambil data dashboard.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [serviceCode]);
+
+  const verifyStaff = useCallback(async () => {
+    if (!supabase) {
+      setMessage("Konfigurasi Supabase belum tersedia.");
+      setLoading(false);
+      return;
+    }
+
+    const { data, error } = await supabase.auth.getSession();
+
+    if (error || !data.session) {
+      setLoggedIn(false);
+      setLoading(false);
+      return;
+    }
+
+    const user = data.session.user;
+
+    const { data: profile, error: profileError } = await supabase
+      .from("staff_profiles")
+      .select("display_name,role")
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    if (profileError || !profile) {
+      await supabase.auth.signOut();
+      setLoggedIn(false);
+      setMessage("Akun ini belum terdaftar sebagai petugas VANTA.");
+      setLoading(false);
+      return;
+    }
+
+    if (!["staff", "admin"].includes(profile.role)) {
+      await supabase.auth.signOut();
+      setLoggedIn(false);
+      setMessage("Akun tidak memiliki hak akses Staff atau Admin.");
+      setLoading(false);
+      return;
+    }
+
+    setEmail(user.email ?? "");
     setLoggedIn(true);
-    setMessage("Mode demonstrasi aktif. Tidak ada akun yang diautentikasi.");
+    await loadDashboard();
+  }, [loadDashboard]);
+
+  useEffect(() => {
+    void verifyStaff();
+
+    if (!supabase) return;
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") {
+        setLoggedIn(false);
+        setOrders([]);
+      }
+
+      if (event === "SIGNED_IN") {
+        window.location.reload();
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, [verifyStaff]);
+
+  async function handleLogin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (!supabase) {
+      setMessage("Supabase belum dikonfigurasi.");
+      return;
+    }
+
+    setSubmitting(true);
+    setMessage("");
+
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+
+      if (error) throw error;
+
+      await verifyStaff();
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Login gagal. Periksa kembali akun.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
-  function logout() {
+  async function logout() {
+    if (!supabase) return;
+
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      setMessage(error.message);
+      return;
+    }
+
     setLoggedIn(false);
     setPassword("");
-    setMessage("");
+    setOrders([]);
+    setMessage("Kamu telah keluar dari akun.");
   }
 
   function addItem() {
-    setItems((current) => [...current, { ...EMPTY_ITEM }]);
+    if (!catalog.length) {
+      setMessage("Belum ada item aktif di katalog.");
+      return;
+    }
+
+    setItems((current) => [
+      ...current,
+      {
+        item_code: catalog[0].item_code,
+        quantity: 1,
+        notes: "",
+      },
+    ]);
   }
 
-  function removeItem(index: number) {
-    setItems((current) => current.filter((_, i) => i !== index));
-  }
-
-  function changeItem(
+  function updateItem(
     index: number,
     field: keyof ItemInput,
     value: string | number,
@@ -189,11 +288,65 @@ export default function Staff() {
     );
   }
 
-  function createOrder(event: FormEvent<HTMLFormElement>) {
+  function removeItem(index: number) {
+    setItems((current) => current.filter((_, i) => i !== index));
+  }
+
+  const selectedService = services.find(
+    (service) => service.service_code === serviceCode,
+  );
+
+  const laundrySubtotal =
+    Number(weight || 0) * Number(selectedService?.price_per_kg ?? 0);
+
+  const itemSubtotal = items.reduce((sum, item) => {
+    const product = catalog.find((entry) => entry.item_code === item.item_code);
+
+    return sum + Number(product?.price ?? 0) * item.quantity;
+  }, 0);
+
+  const estimatedTotal = laundrySubtotal + itemSubtotal;
+
+  const filteredOrders = useMemo(() => {
+    const query = search.toLowerCase();
+
+    return orders.filter((order) => {
+      const matchesSearch =
+        (order.ticket_code ?? "belum terbit").toLowerCase().includes(query) ||
+        (order.customer_name ?? "").toLowerCase().includes(query) ||
+        (order.customer_phone ?? "").includes(query);
+
+      const matchesStatus =
+        statusFilter === "Semua" || order.status === statusFilter;
+
+      return matchesSearch && matchesStatus;
+    });
+  }, [orders, search, statusFilter]);
+
+  const stats = {
+    total: orders.length,
+    received: orders.filter((o) => o.status === "Diterima").length,
+    processing: orders.filter((o) =>
+      [
+        "Diproses",
+        "Sedang Dicuci",
+        "Sedang Disetrika",
+        "Sedang Dilipat",
+      ].includes(o.status),
+    ).length,
+    completed: orders.filter((o) =>
+      ["Selesai", "Siap Diambil", "Diambil"].includes(o.status),
+    ).length,
+    unpaid: orders.filter((o) => o.payment_status === "Belum Bayar").length,
+  };
+
+  async function createOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
+    if (!supabase) return;
+
     if (!customerName.trim() || !customerPhone.trim()) {
-      setMessage("Lengkapi informasi pelanggan terlebih dahulu.");
+      setMessage("Lengkapi nama dan nomor HP pelanggan.");
       return;
     }
 
@@ -202,61 +355,116 @@ export default function Staff() {
       return;
     }
 
-    if (!weight || Number(weight) <= 0) {
+    const numericWeight = Number(weight);
+
+    if (!Number.isFinite(numericWeight) || numericWeight <= 0) {
       setMessage("Berat cucian harus lebih dari 0 kg.");
       return;
     }
 
-    if (
-      items.length === 0 ||
-      items.some((item) => !item.quantity || item.quantity < 1)
-    ) {
-      setMessage("Periksa kembali jumlah barang.");
+    if (!serviceCode) {
+      setMessage("Pilih layanan laundry terlebih dahulu.");
       return;
     }
 
-    const newOrder: Order = {
-      id: Date.now(),
-      code: null,
-      customer: customerName.trim(),
-      phone: customerPhone.trim(),
-      service,
-      weight: Number(weight),
-      total: null,
-      payment: "Menunggu",
-      status: "Menunggu pembayaran",
-      date: new Date().toLocaleString("id-ID", {
-        dateStyle: "medium",
-        timeStyle: "short",
-      }),
-    };
+    if (
+      items.some(
+        (item) =>
+          !item.item_code ||
+          !Number.isInteger(item.quantity) ||
+          item.quantity < 1,
+      )
+    ) {
+      setMessage("Periksa kembali jenis dan jumlah barang.");
+      return;
+    }
 
-    setOrders((current) => [newOrder, ...current]);
-    setCustomerName("");
-    setCustomerPhone("");
-    setService(SERVICES[0]);
-    setWeight("");
-    setEstimated("");
-    setNote("");
-    setItems([{ ...EMPTY_ITEM }]);
-    setMessage(
-      "Pesanan demonstrasi berhasil ditambahkan. Menunggu pembayaran.",
-    );
-    setShowForm(false);
+    setSubmitting(true);
+    setMessage("");
+
+    try {
+      const payload = items.map((item) => ({
+        item_code: item.item_code,
+        quantity: item.quantity,
+        notes: item.notes.trim() || null,
+      }));
+
+      const { data, error } = await supabase.rpc("create_laundry_order", {
+        p_customer_name: customerName.trim(),
+        p_customer_phone: customerPhone.trim(),
+        p_service_code: serviceCode,
+        p_weight_kg: numericWeight,
+        p_items: payload,
+        p_note: note.trim() || null,
+      });
+
+      if (error) throw error;
+
+      const result = Array.isArray(data) ? data[0] : data;
+
+      setCustomerName("");
+      setCustomerPhone("");
+      setWeight("");
+      setNote("");
+      setItems([]);
+      setShowForm(false);
+
+      setMessage(
+        `Pesanan berhasil disimpan. Total ${money(
+          Number(result?.order_total ?? estimatedTotal),
+        )}. Menunggu pembayaran.`,
+      );
+
+      await loadDashboard();
+    } catch (error) {
+      console.error(error);
+      setMessage(
+        error instanceof Error
+          ? `Pesanan gagal disimpan: ${error.message}`
+          : "Pesanan gagal disimpan.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
-  function updateStatus(id: number, status: LaundryStatus) {
-    setOrders((current) =>
-      current.map((order) => {
-        if (order.id !== id) return order;
+  async function updateStatus(id: string, status: string) {
+    if (!supabase) return;
 
-        if (order.payment !== "Lunas") return order;
+    const order = orders.find((entry) => entry.id === id);
 
-        return { ...order, status };
-      }),
-    );
+    if (!order || order.payment_status !== "Lunas") {
+      setMessage("Status hanya dapat diperbarui setelah pembayaran lunas.");
+      return;
+    }
 
-    setMessage("Status pesanan demonstrasi diperbarui.");
+    if (!STATUSES.includes(status)) {
+      setMessage("Status yang dipilih tidak didukung.");
+      return;
+    }
+
+    setSubmitting(true);
+
+    try {
+      const { error } = await supabase.rpc("staff_update_ticket_status", {
+        p_ticket_id: id,
+        p_status: status,
+      });
+
+      if (error) throw error;
+
+      setMessage("Status pesanan berhasil diperbarui.");
+      await loadDashboard();
+    } catch (error) {
+      console.error(error);
+      setMessage(
+        error instanceof Error
+          ? `Gagal memperbarui status: ${error.message}`
+          : "Gagal memperbarui status.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   if (!loggedIn) {
@@ -288,7 +496,7 @@ export default function Staff() {
             <div className="staff-login-icon">V</div>
             <span className="section-eyebrow">STAFF ACCESS</span>
             <h2>Masuk ke dashboard</h2>
-            <p className="muted">Tampilan demonstrasi panel petugas VANTA.</p>
+            <p className="muted">Login petugas VANTA.</p>
 
             <label>Email</label>
             <input
@@ -296,6 +504,7 @@ export default function Staff() {
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               placeholder="nama@email.com"
+              autoComplete="username"
               required
             />
 
@@ -305,16 +514,22 @@ export default function Staff() {
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               placeholder="Masukkan password"
+              autoComplete="current-password"
               required
             />
 
-            <button className="primary wide" type="submit">
-              Masuk ke dashboard
+            {message && <p className="warning">{message}</p>}
+
+            <button
+              className="primary wide"
+              type="submit"
+              disabled={submitting}
+            >
+              {submitting ? "Memeriksa akun..." : "Masuk ke dashboard"}
             </button>
 
-            <p className="warning">
-              Mode UI demonstrasi. Login ini tidak terhubung ke sistem
-              autentikasi.
+            <p className="tiny">
+              Akses hanya untuk akun yang terdaftar pada staff_profiles.
             </p>
           </form>
         </section>
@@ -365,12 +580,13 @@ export default function Staff() {
           </div>
           <div className="staff-top-actions">
             <span className="connection-status">
-              <i /> Mode demonstrasi
+              <i /> Terhubung ke Supabase
             </span>
             <button
               className="secondary"
               type="button"
-              onClick={() => setMessage("Data demonstrasi sedang ditampilkan.")}
+              onClick={() => void loadDashboard()}
+              disabled={loading}
             >
               ↻ Perbarui
             </button>
@@ -398,31 +614,19 @@ export default function Staff() {
           </div>
 
           <div className="staff-stats">
-            <article className="staff-stat-card">
-              <span>Total pesanan</span>
-              <strong>{stats.total}</strong>
-              <small>Pesanan tercatat</small>
-            </article>
-            <article className="staff-stat-card">
-              <span>Baru diterima</span>
-              <strong>{stats.received}</strong>
-              <small>Menunggu pengerjaan</small>
-            </article>
-            <article className="staff-stat-card">
-              <span>Sedang diproses</span>
-              <strong>{stats.processing}</strong>
-              <small>Dalam pengerjaan</small>
-            </article>
-            <article className="staff-stat-card">
-              <span>Selesai / diambil</span>
-              <strong>{stats.completed}</strong>
-              <small>Pesanan selesai</small>
-            </article>
-            <article className="staff-stat-card">
-              <span>Menunggu pembayaran</span>
-              <strong>{stats.unpaid}</strong>
-              <small>Belum memiliki tiket</small>
-            </article>
+            {[
+              ["Total pesanan", stats.total, "Pesanan tercatat"],
+              ["Baru diterima", stats.received, "Menunggu pengerjaan"],
+              ["Sedang diproses", stats.processing, "Dalam pengerjaan"],
+              ["Selesai / diambil", stats.completed, "Pesanan selesai"],
+              ["Menunggu pembayaran", stats.unpaid, "Belum lunas"],
+            ].map(([label, value, description]) => (
+              <article className="staff-stat-card" key={String(label)}>
+                <span>{label}</span>
+                <strong>{value}</strong>
+                <small>{description}</small>
+              </article>
+            ))}
           </div>
 
           {message && (
@@ -439,7 +643,7 @@ export default function Staff() {
               <div>
                 <span className="section-eyebrow">ORDER MANAGEMENT</span>
                 <h2>Buat pesanan laundry</h2>
-                <p>Masukkan informasi pelanggan dan rincian cucian.</p>
+                <p>Data pesanan akan disimpan ke Supabase.</p>
               </div>
               <button
                 className="secondary"
@@ -465,8 +669,7 @@ export default function Staff() {
                     <label>Nama pelanggan</label>
                     <input
                       value={customerName}
-                      onChange={(event) => setCustomerName(event.target.value)}
-                      placeholder="Nama lengkap pelanggan"
+                      onChange={(e) => setCustomerName(e.target.value)}
                       maxLength={120}
                       required
                     />
@@ -476,8 +679,7 @@ export default function Staff() {
                     <input
                       type="tel"
                       value={customerPhone}
-                      onChange={(event) => setCustomerPhone(event.target.value)}
-                      placeholder="08xxxxxxxxxx"
+                      onChange={(e) => setCustomerPhone(e.target.value)}
                       maxLength={20}
                       required
                     />
@@ -497,51 +699,56 @@ export default function Staff() {
                     <label>Berat cucian (kg)</label>
                     <input
                       type="number"
-                      min="0.1"
-                      step="0.1"
+                      min="0.01"
+                      step="0.01"
                       value={weight}
-                      onChange={(event) => setWeight(event.target.value)}
-                      placeholder="Contoh: 3.5"
+                      onChange={(e) => setWeight(e.target.value)}
                       required
                     />
                   </div>
                   <div className="form-field">
                     <label>Jenis layanan</label>
                     <select
-                      value={service}
-                      onChange={(event) => setService(event.target.value)}
+                      value={serviceCode}
+                      onChange={(e) => setServiceCode(e.target.value)}
+                      required
                     >
-                      {SERVICES.map((item) => (
-                        <option key={item} value={item}>
-                          {item}
+                      {services.map((service) => (
+                        <option
+                          key={service.service_code}
+                          value={service.service_code}
+                        >
+                          {service.service_name} — {money(service.price_per_kg)}
+                          /kg
                         </option>
                       ))}
                     </select>
-                  </div>
-                  <div className="form-field">
-                    <label>Estimasi selesai</label>
-                    <input
-                      type="datetime-local"
-                      value={estimated}
-                      onChange={(event) => setEstimated(event.target.value)}
-                    />
                   </div>
                 </div>
 
                 <div className="form-section-title">
                   <span>03</span>
                   <div>
-                    <b>Rincian jenis barang</b>
-                    <small>Tambahkan barang yang diserahkan pelanggan.</small>
+                    <b>Barang tambahan</b>
+                    <small>
+                      Semua barang tambahan dihitung per buah (pcs).
+                    </small>
                   </div>
                 </div>
 
                 <div className="item-list">
-                  {items.map((item, index) => (
-                    <div className="item-entry" key={index}>
-                      <div className="item-entry-heading">
-                        <b>Barang {index + 1}</b>
-                        {items.length > 1 && (
+                  {items.map((item, index) => {
+                    const product = catalog.find(
+                      (entry) => entry.item_code === item.item_code,
+                    );
+
+                    return (
+                      <div
+                        className="item-entry"
+                        key={`${item.item_code}-${index}`}
+                      >
+                        <div className="item-entry-heading">
+                          <b>Barang {index + 1}</b>
                           <button
                             type="button"
                             className="remove-item"
@@ -549,54 +756,69 @@ export default function Staff() {
                           >
                             Hapus
                           </button>
-                        )}
+                        </div>
+
+                        <div className="form-grid item-grid">
+                          <div className="form-field">
+                            <label>Jenis barang</label>
+                            <select
+                              value={item.item_code}
+                              onChange={(e) =>
+                                updateItem(index, "item_code", e.target.value)
+                              }
+                            >
+                              {catalog.map((entry) => (
+                                <option
+                                  key={entry.item_code}
+                                  value={entry.item_code}
+                                >
+                                  {entry.item_name}
+                                  {entry.variant ? ` - ${entry.variant}` : ""}
+                                  {" — "}
+                                  {money(entry.price)}/pcs
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="form-field">
+                            <label>Jumlah (pcs)</label>
+                            <input
+                              type="number"
+                              min="1"
+                              step="1"
+                              value={item.quantity}
+                              onChange={(e) =>
+                                updateItem(
+                                  index,
+                                  "quantity",
+                                  Number(e.target.value),
+                                )
+                              }
+                            />
+                          </div>
+
+                          <div className="form-field">
+                            <label>Catatan</label>
+                            <input
+                              value={item.notes}
+                              onChange={(e) =>
+                                updateItem(index, "notes", e.target.value)
+                              }
+                              maxLength={160}
+                              placeholder="Opsional"
+                            />
+                          </div>
+                        </div>
+
+                        <small>
+                          {product
+                            ? `${money(product.price)} × ${item.quantity} = ${money(product.price * item.quantity)}`
+                            : "Harga tidak tersedia"}
+                        </small>
                       </div>
-                      <div className="form-grid item-grid">
-                        <div className="form-field">
-                          <label>Jenis barang</label>
-                          <select
-                            value={item.type}
-                            onChange={(event) =>
-                              changeItem(index, "type", event.target.value)
-                            }
-                          >
-                            {ITEM_TYPES.map((type) => (
-                              <option key={type} value={type}>
-                                {type}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div className="form-field">
-                          <label>Jumlah barang</label>
-                          <input
-                            type="number"
-                            min="1"
-                            step="1"
-                            value={item.quantity}
-                            onChange={(event) =>
-                              changeItem(
-                                index,
-                                "quantity",
-                                Number(event.target.value),
-                              )
-                            }
-                          />
-                        </div>
-                        <div className="form-field">
-                          <label>Catatan</label>
-                          <input
-                            value={item.notes}
-                            onChange={(event) =>
-                              changeItem(index, "notes", event.target.value)
-                            }
-                            placeholder="Catatan tambahan"
-                            maxLength={160}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 <button
@@ -619,9 +841,9 @@ export default function Staff() {
                   <label>Catatan</label>
                   <input
                     value={note}
-                    onChange={(event) => setNote(event.target.value)}
-                    placeholder="Catatan tambahan (opsional)"
+                    onChange={(e) => setNote(e.target.value)}
                     maxLength={160}
+                    placeholder="Catatan tambahan (opsional)"
                   />
                 </div>
 
@@ -631,16 +853,16 @@ export default function Staff() {
                     <b>{weight || "0"} kg</b>
                   </div>
                   <div>
-                    <span>Jenis layanan</span>
-                    <b>{service}</b>
+                    <span>Subtotal layanan</span>
+                    <b>{money(laundrySubtotal)}</b>
                   </div>
                   <div>
-                    <span>Jenis barang</span>
-                    <b>{items.length} kategori</b>
+                    <span>Subtotal barang tambahan</span>
+                    <b>{money(itemSubtotal)}</b>
                   </div>
                   <div className="summary-total">
                     <span>Estimasi total</span>
-                    <strong>Menunggu konfigurasi tarif</strong>
+                    <strong>{money(estimatedTotal)}</strong>
                   </div>
                 </div>
 
@@ -653,8 +875,12 @@ export default function Staff() {
                   <p className="tiny">
                     Periksa kembali data sebelum membuat pesanan.
                   </p>
-                  <button className="primary" type="submit">
-                    Buat pesanan <span>→</span>
+                  <button
+                    className="primary"
+                    type="submit"
+                    disabled={submitting || !services.length}
+                  >
+                    {submitting ? "Menyimpan..." : "Buat pesanan →"}
                   </button>
                 </div>
               </form>
@@ -666,7 +892,7 @@ export default function Staff() {
               <div>
                 <span className="section-eyebrow">ORDER OVERVIEW</span>
                 <h2>Daftar pesanan</h2>
-                <p>Periksa dan perbarui perkembangan laundry.</p>
+                <p>Data langsung dari database VANTA.</p>
               </div>
               <span className="order-count">
                 {filteredOrders.length} pesanan
@@ -676,19 +902,23 @@ export default function Staff() {
             <div className="order-toolbar">
               <input
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(e) => setSearch(e.target.value)}
                 placeholder="Cari ID, nama, atau nomor HP..."
               />
               <select
                 value={statusFilter}
-                onChange={(event) => setStatusFilter(event.target.value)}
+                onChange={(e) => setStatusFilter(e.target.value)}
               >
                 <option value="Semua">Semua status</option>
                 {[
-                  "Menunggu pembayaran",
+                  "Menunggu Pembayaran",
                   "Diterima",
                   "Diproses",
+                  "Sedang Dicuci",
+                  "Sedang Disetrika",
+                  "Sedang Dilipat",
                   "Selesai",
+                  "Siap Diambil",
                   "Diambil",
                 ].map((status) => (
                   <option key={status} value={status}>
@@ -698,11 +928,13 @@ export default function Staff() {
               </select>
             </div>
 
-            {filteredOrders.length === 0 ? (
+            {loading ? (
+              <p className="muted">Memuat data pesanan...</p>
+            ) : filteredOrders.length === 0 ? (
               <div className="empty-orders">
                 <div>▤</div>
                 <b>Belum ada pesanan</b>
-                <p>Pesanan yang tercatat akan muncul di bagian ini.</p>
+                <p>Pesanan dari database akan muncul di bagian ini.</p>
               </div>
             ) : (
               <div className="orders-table-wrap">
@@ -720,37 +952,33 @@ export default function Staff() {
                     {filteredOrders.map((order) => (
                       <tr key={order.id}>
                         <td>
-                          <b>{order.customer}</b>
+                          <b>{order.customer_name ?? "Pelanggan"}</b>
                           <small>
-                            {order.code || "Tiket belum diterbitkan"}
+                            {order.ticket_code ?? "Tiket belum diterbitkan"}
                           </small>
-                          <small>{order.date}</small>
+                          <small>{order.customer_phone}</small>
+                          <small>{dateFormat(order.created_at)}</small>
                         </td>
-                        <td>{order.weight} kg</td>
+                        <td>{order.weight_kg ?? 0} kg</td>
                         <td>
-                          {order.total === null
-                            ? "Menunggu tarif"
-                            : money(order.total)}
+                          {order.total_amount == null
+                            ? "Belum dihitung"
+                            : money(Number(order.total_amount))}
                         </td>
                         <td>
                           <select
                             className="status-select"
                             value={order.status}
-                            disabled={order.payment !== "Lunas"}
-                            onChange={(event) =>
-                              updateStatus(
-                                order.id,
-                                event.target.value as LaundryStatus,
-                              )
+                            disabled={
+                              submitting ||
+                              order.payment_status !== "Lunas" ||
+                              !STATUSES.includes(order.status)
+                            }
+                            onChange={(e) =>
+                              void updateStatus(order.id, e.target.value)
                             }
                           >
-                            {[
-                              "Menunggu pembayaran",
-                              "Diterima",
-                              "Diproses",
-                              "Selesai",
-                              "Diambil",
-                            ].map((status) => (
+                            {STATUSES.map((status) => (
                               <option key={status} value={status}>
                                 {status}
                               </option>
@@ -759,9 +987,13 @@ export default function Staff() {
                         </td>
                         <td>
                           <span
-                            className={`payment-pill ${order.payment === "Lunas" ? "paid" : "unpaid"}`}
+                            className={`payment-pill ${
+                              order.payment_status === "Lunas"
+                                ? "paid"
+                                : "unpaid"
+                            }`}
                           >
-                            {order.payment}
+                            {order.payment_status}
                           </span>
                         </td>
                       </tr>
@@ -774,7 +1006,7 @@ export default function Staff() {
 
           <footer className="staff-footer">
             VANTA · LaundryUNAI
-            <span>Panel operasional petugas · Mode demonstrasi</span>
+            <span>Panel operasional petugas · Data Supabase</span>
           </footer>
         </section>
       </div>
