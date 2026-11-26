@@ -1,64 +1,40 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import { supabase } from "@/lib/supabase";
 
-type OrderStatus = "Diterima" | "Diproses" | "Selesai" | "Diambil";
-type PaymentStatus = "Lunas";
-
-type Order = {
-  code: string;
-  service: string;
-  date: string;
-  estimated: string;
-  status: OrderStatus;
-  payment: PaymentStatus;
-  total: number;
-};
+type OrderStatus =
+  | "Menunggu Pembayaran"
+  | "Diterima"
+  | "Diproses"
+  | "Selesai"
+  | "Diambil";
 
 type FilterStatus = "Semua" | OrderStatus;
 
-const DEMO_ORDERS: Order[] = [
-  {
-    code: "VNT-00125",
-    service: "Cuci dan Lipat",
-    date: "26 Nov 2026",
-    estimated: "29 Nov 2026",
-    status: "Diproses",
-    payment: "Lunas",
-    total: 25000,
-  },
-  {
-    code: "VNT-00126",
-    service: "Paket Lengkap",
-    date: "24 Nov 2026",
-    estimated: "28 Nov 2026",
-    status: "Selesai",
-    payment: "Lunas",
-    total: 35000,
-  },
-  {
-    code: "VNT-00120",
-    service: "Cuci Saja",
-    date: "20 Nov 2026",
-    estimated: "23 Nov 2026",
-    status: "Diambil",
-    payment: "Lunas",
-    total: 18000,
-  },
-  {
-    code: "VNT-00118",
-    service: "Cuci dan Lipat",
-    date: "18 Nov 2026",
-    estimated: "21 Nov 2026",
-    status: "Diterima",
-    payment: "Lunas",
-    total: 22000,
-  },
-];
+type Order = {
+  id: string;
+  ticket_code: string | null;
+  service_code: string | null;
+  created_at: string;
+  estimated_at: string | null;
+  status: string;
+  payment_status: string;
+  total_amount: number | null;
+};
+
+type Customer = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+};
 
 const FILTERS: FilterStatus[] = [
   "Semua",
+  "Menunggu Pembayaran",
   "Diterima",
   "Diproses",
   "Selesai",
@@ -73,7 +49,27 @@ function formatRupiah(value: number) {
   }).format(value);
 }
 
-function statusClass(status: OrderStatus) {
+function formatDate(value: string | null) {
+  if (!value) return "Belum ditentukan";
+
+  return new Date(value).toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function serviceName(code: string | null) {
+  const services: Record<string, string> = {
+    CUCI: "Cuci Saja",
+    CUCI_LIPAT: "Cuci dan Lipat",
+    PAKET_LENGKAP: "Paket Lengkap",
+  };
+
+  return code ? (services[code] ?? code) : "Layanan Laundry";
+}
+
+function statusClass(status: string) {
   if (status === "Selesai" || status === "Diambil") {
     return "account-success";
   }
@@ -86,43 +82,157 @@ function statusClass(status: OrderStatus) {
 }
 
 export default function AccountPage() {
-  const [activeFilter, setActiveFilter] = useState<FilterStatus>("Semua");
+  const router = useRouter();
 
+  const [customer, setCustomer] = useState<Customer | null>(null);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [activeFilter, setActiveFilter] = useState<FilterStatus>("Semua");
   const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadAccount() {
+      if (!supabase) {
+        if (active) {
+          setErrorMessage("Konfigurasi Supabase belum tersedia.");
+          setLoading(false);
+        }
+        return;
+      }
+
+      try {
+        const { data, error } = await supabase.auth.getUser();
+
+        if (error) throw error;
+
+        const user = data.user;
+
+        if (!user) {
+          router.replace("/login");
+          return;
+        }
+
+        const customerName =
+          user.user_metadata?.full_name ||
+          user.user_metadata?.name ||
+          user.email?.split("@")[0] ||
+          "Pelanggan VANTA";
+
+        const customerEmail = user.email ?? "";
+        const customerPhone = user.user_metadata?.phone ?? "";
+
+        if (active) {
+          setCustomer({
+            id: user.id,
+            name: customerName,
+            email: customerEmail,
+            phone: customerPhone,
+          });
+        }
+
+        const { data: orderData, error: orderError } = await supabase
+          .from("tickets")
+          .select(
+            "id,ticket_code,service_code,created_at,estimated_at,status,payment_status,total_amount",
+          )
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: false });
+
+        if (orderError) throw orderError;
+
+        if (active) {
+          setOrders((orderData ?? []) as Order[]);
+        }
+      } catch (error) {
+        console.error("Gagal memuat dashboard pelanggan:", error);
+
+        if (active) {
+          setErrorMessage(
+            error instanceof Error
+              ? error.message
+              : "Gagal mengambil data pelanggan.",
+          );
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    void loadAccount();
+
+    return () => {
+      active = false;
+    };
+  }, [router]);
 
   const filteredOrders = useMemo(() => {
     const keyword = search.trim().toLowerCase();
 
-    return DEMO_ORDERS.filter((order) => {
+    return orders.filter((order) => {
       const matchesFilter =
         activeFilter === "Semua" || order.status === activeFilter;
 
-      const matchesSearch =
-        order.code.toLowerCase().includes(keyword) ||
-        order.service.toLowerCase().includes(keyword);
+      const code = (order.ticket_code ?? "").toLowerCase();
+      const service = serviceName(order.service_code).toLowerCase();
+
+      const matchesSearch = code.includes(keyword) || service.includes(keyword);
 
       return matchesFilter && matchesSearch;
     });
-  }, [activeFilter, search]);
+  }, [orders, activeFilter, search]);
 
-  const totalOrders = DEMO_ORDERS.length;
+  const totalOrders = orders.length;
 
-  const activeOrders = DEMO_ORDERS.filter(
-    (order) => order.status === "Diterima" || order.status === "Diproses",
+  const activeOrders = orders.filter(
+    (order) =>
+      order.status === "Menunggu Pembayaran" ||
+      order.status === "Diterima" ||
+      order.status === "Diproses",
   ).length;
 
-  const completedOrders = DEMO_ORDERS.filter(
+  const completedOrders = orders.filter(
     (order) => order.status === "Selesai" || order.status === "Diambil",
   ).length;
 
-  const totalSpending = DEMO_ORDERS.filter(
-    (order) => order.payment === "Lunas",
-  ).reduce((total, order) => total + order.total, 0);
+  const totalSpending = orders
+    .filter((order) => order.payment_status === "Lunas")
+    .reduce((total, order) => total + Number(order.total_amount ?? 0), 0);
+
+  async function logout() {
+    if (!supabase) return;
+
+    setLoggingOut(true);
+
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      setErrorMessage(error.message);
+      setLoggingOut(false);
+      return;
+    }
+
+    router.replace("/login");
+  }
+
+  if (loading) {
+    return (
+      <main className="account-page">
+        <div className="account-empty">
+          <strong>Memuat dashboard pelanggan...</strong>
+          <p>Mengambil informasi akun dan pesanan Anda.</p>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="account-page">
       <header className="account-header">
-        <Link href="/" className="account-brand">
+        <Link href="/account" className="account-brand">
           <span className="account-brand-icon">V</span>
           <span>
             <strong>VANTA</strong>
@@ -131,8 +241,8 @@ export default function AccountPage() {
         </Link>
 
         <nav className="account-nav">
-          <Link href="/" className="account-nav-link">
-            Beranda
+          <Link href="/account" className="account-nav-link">
+            Dashboard
           </Link>
 
           <Link href="/scan" className="account-nav-link">
@@ -143,17 +253,21 @@ export default function AccountPage() {
             Notifikasi
           </Link>
 
-          <span className="account-avatar">P</span>
+          <span className="account-avatar">
+            {customer?.name?.charAt(0).toUpperCase() ?? "P"}
+          </span>
         </nav>
       </header>
 
       <div className="account-layout">
         <aside className="account-sidebar">
           <div className="account-profile">
-            <div className="account-profile-avatar">P</div>
+            <div className="account-profile-avatar">
+              {customer?.name?.charAt(0).toUpperCase() ?? "P"}
+            </div>
 
-            <strong>Pelanggan VANTA</strong>
-            <span>pelanggan@email.com</span>
+            <strong>{customer?.name ?? "Pelanggan VANTA"}</strong>
+            <span>{customer?.email ?? "-"}</span>
 
             <span className="account-member">MEMBER PELANGGAN</span>
           </div>
@@ -177,9 +291,14 @@ export default function AccountPage() {
           </div>
 
           <div className="account-sidebar-bottom">
-            <Link href="/" className="account-home-link">
-              ← Kembali ke Beranda
-            </Link>
+            <button
+              type="button"
+              className="account-home-link"
+              onClick={logout}
+              disabled={loggingOut}
+            >
+              {loggingOut ? "Keluar..." : "Keluar dari akun"}
+            </button>
           </div>
         </aside>
 
@@ -188,7 +307,7 @@ export default function AccountPage() {
             <div>
               <span className="account-eyebrow">CUSTOMER DASHBOARD</span>
 
-              <h1>Selamat datang!</h1>
+              <h1>Selamat datang, {customer?.name}!</h1>
 
               <p>Pantau pesanan laundry dan aktivitas akun Anda di sini.</p>
             </div>
@@ -197,6 +316,13 @@ export default function AccountPage() {
               ⌗ Lacak Tiket
             </Link>
           </div>
+
+          {errorMessage && (
+            <div className="account-empty">
+              <strong>Informasi dashboard</strong>
+              <p>{errorMessage}</p>
+            </div>
+          )}
 
           <div className="account-stats">
             <div className="account-stat-card">
@@ -263,14 +389,21 @@ export default function AccountPage() {
             <div className="account-order-list">
               {filteredOrders.length > 0 ? (
                 filteredOrders.map((order) => (
-                  <article className="account-order" key={order.code}>
+                  <article className="account-order" key={order.id}>
                     <div className="account-order-icon">▤</div>
 
                     <div className="account-order-info">
-                      <strong>{order.code}</strong>
-                      <span>{order.service}</span>
-                      <small>Pesanan: {order.date}</small>
-                      <small>Estimasi selesai: {order.estimated}</small>
+                      <strong>
+                        {order.ticket_code ?? "Tiket belum diterbitkan"}
+                      </strong>
+
+                      <span>{serviceName(order.service_code)}</span>
+
+                      <small>Pesanan: {formatDate(order.created_at)}</small>
+
+                      <small>
+                        Estimasi selesai: {formatDate(order.estimated_at)}
+                      </small>
                     </div>
 
                     <div className="account-order-details">
@@ -278,10 +411,12 @@ export default function AccountPage() {
                         Total pembayaran
                       </span>
 
-                      <strong>{formatRupiah(order.total)}</strong>
+                      <strong>
+                        {formatRupiah(Number(order.total_amount ?? 0))}
+                      </strong>
 
                       <span className="account-payment">
-                        Pembayaran: {order.payment}
+                        Pembayaran: {order.payment_status}
                       </span>
                     </div>
 
@@ -292,17 +427,31 @@ export default function AccountPage() {
                         {order.status}
                       </span>
 
-                      <Link href={`/ticket/${encodeURIComponent(order.code)}`}>
-                        Detail →
-                      </Link>
+                      {order.ticket_code && (
+                        <Link
+                          href={`/ticket/${encodeURIComponent(order.ticket_code)}`}
+                        >
+                          Detail →
+                        </Link>
+                      )}
                     </div>
                   </article>
                 ))
               ) : (
                 <div className="account-empty">
                   <span>▤</span>
-                  <strong>Pesanan tidak ditemukan</strong>
-                  <p>Coba ubah pencarian atau filter status pesanan.</p>
+
+                  <strong>
+                    {orders.length === 0
+                      ? "Belum ada pesanan"
+                      : "Pesanan tidak ditemukan"}
+                  </strong>
+
+                  <p>
+                    {orders.length === 0
+                      ? "Pesanan yang terhubung dengan akun Anda akan muncul di sini."
+                      : "Coba ubah pencarian atau filter status pesanan."}
+                  </p>
                 </div>
               )}
             </div>
@@ -317,17 +466,17 @@ export default function AccountPage() {
             <div className="account-profile-fields">
               <div>
                 <span>Nama pelanggan</span>
-                <strong>Pelanggan VANTA</strong>
+                <strong>{customer?.name ?? "-"}</strong>
               </div>
 
               <div>
                 <span>Email</span>
-                <strong>pelanggan@email.com</strong>
+                <strong>{customer?.email ?? "-"}</strong>
               </div>
 
               <div>
                 <span>Nomor telepon</span>
-                <strong>Belum diatur</strong>
+                <strong>{customer?.phone || "Belum diatur"}</strong>
               </div>
 
               <div>
@@ -345,14 +494,6 @@ export default function AccountPage() {
           <footer className="account-footer">
             VANTA LaundryUNAI · Sistem Pelayanan Laundry
           </footer>
-
-          <div className="auth-demo-notice">
-            <span>ⓘ</span>
-            <p>
-              Mode demonstrasi UI. Data pelanggan dan riwayat pesanan belum
-              terhubung ke database.
-            </p>
-          </div>
         </section>
       </div>
     </main>

@@ -77,6 +77,7 @@ export default function Staff() {
 
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+  const [customerEmail, setCustomerEmail] = useState("");
   const [serviceCode, setServiceCode] = useState("");
   const [weight, setWeight] = useState("");
   const [note, setNote] = useState("");
@@ -345,8 +346,17 @@ export default function Staff() {
 
     if (!supabase) return;
 
-    if (!customerName.trim() || !customerPhone.trim()) {
-      setMessage("Lengkapi nama dan nomor HP pelanggan.");
+    if (
+      !customerName.trim() ||
+      !customerPhone.trim() ||
+      !customerEmail.trim()
+    ) {
+      setMessage("Lengkapi nama, nomor HP, dan email pelanggan.");
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim())) {
+      setMessage("Format email pelanggan belum benar.");
       return;
     }
 
@@ -396,6 +406,7 @@ export default function Staff() {
         p_weight_kg: numericWeight,
         p_items: payload,
         p_note: note.trim() || null,
+        p_customer_email: customerEmail.trim().toLowerCase(),
       });
 
       if (error) throw error;
@@ -404,6 +415,7 @@ export default function Staff() {
 
       setCustomerName("");
       setCustomerPhone("");
+      setCustomerEmail("");
       setWeight("");
       setNote("");
       setItems([]);
@@ -461,6 +473,55 @@ export default function Staff() {
         error instanceof Error
           ? `Gagal memperbarui status: ${error.message}`
           : "Gagal memperbarui status.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function confirmCashPayment(id: string) {
+    if (!supabase) return;
+
+    const order = orders.find((entry) => entry.id === id);
+
+    if (!order) {
+      setMessage("Pesanan tidak ditemukan.");
+      return;
+    }
+
+    if (order.payment_status === "Lunas") {
+      setMessage("Pesanan ini sudah lunas.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Konfirmasi pembayaran tunai sebesar ${money(
+        Number(order.total_amount ?? 0),
+      )} dari ${order.customer_name ?? "pelanggan"}?`,
+    );
+
+    if (!confirmed) return;
+
+    setSubmitting(true);
+    setMessage("");
+
+    try {
+      const { error } = await supabase.rpc("staff_confirm_cash_payment", {
+        p_ticket_id: id,
+      });
+
+      if (error) throw error;
+
+      setMessage(
+        "Pembayaran tunai berhasil dikonfirmasi. Status pesanan sekarang Diterima.",
+      );
+      await loadDashboard();
+    } catch (error) {
+      console.error(error);
+      setMessage(
+        error instanceof Error
+          ? `Gagal mengonfirmasi pembayaran: ${error.message}`
+          : "Gagal mengonfirmasi pembayaran tunai.",
       );
     } finally {
       setSubmitting(false);
@@ -683,6 +744,21 @@ export default function Staff() {
                       maxLength={20}
                       required
                     />
+                  </div>
+                  <div className="form-field">
+                    <label>Email akun pelanggan</label>
+                    <input
+                      type="email"
+                      value={customerEmail}
+                      onChange={(e) => setCustomerEmail(e.target.value)}
+                      placeholder="Email yang terdaftar di VANTA"
+                      maxLength={254}
+                      autoComplete="off"
+                      required
+                    />
+                    <small>
+                      Gunakan email yang terdaftar pada akun pelanggan VANTA.
+                    </small>
                   </div>
                 </div>
 
@@ -985,16 +1061,42 @@ export default function Staff() {
                             ))}
                           </select>
                         </td>
+
                         <td>
-                          <span
-                            className={`payment-pill ${
-                              order.payment_status === "Lunas"
-                                ? "paid"
-                                : "unpaid"
-                            }`}
+                          <div
+                            style={{
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "8px",
+                            }}
                           >
-                            {order.payment_status}
-                          </span>
+                            <span
+                              className={`payment-pill ${
+                                order.payment_status === "Lunas"
+                                  ? "paid"
+                                  : "unpaid"
+                              }`}
+                            >
+                              {order.payment_status}
+                            </span>
+
+                            {order.payment_status !== "Lunas" && (
+                              <button
+                                type="button"
+                                className="primary"
+                                disabled={submitting}
+                                onClick={() =>
+                                  void confirmCashPayment(order.id)
+                                }
+                              >
+                                {submitting ? "Memproses..." : "Bayar Tunai"}
+                              </button>
+                            )}
+
+                            {order.payment_status === "Lunas" && (
+                              <small>Pembayaran: Tunai / Lunas</small>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}

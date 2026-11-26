@@ -3,32 +3,128 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { DEMO_TICKETS, type Ticket, fmt } from "@/lib/types";
+import { supabase } from "@/lib/supabase";
+
+type TicketData = {
+  id: string;
+  ticket_code: string;
+  customer_name: string | null;
+  customer_phone: string | null;
+  service_code: string | null;
+  weight_kg: number | null;
+  total_amount: number | null;
+  status: string;
+  payment_status: string;
+  created_at: string;
+  estimated_at: string | null;
+  note: string | null;
+};
+
+function formatRupiah(value: number | null) {
+  return new Intl.NumberFormat("id-ID", {
+    style: "currency",
+    currency: "IDR",
+    maximumFractionDigits: 0,
+  }).format(Number(value ?? 0));
+}
+
+function formatDate(value: string | null) {
+  if (!value) return "Belum ditentukan";
+
+  return new Date(value).toLocaleString("id-ID", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
+function serviceName(code: string | null) {
+  const services: Record<string, string> = {
+    CUCI: "Cuci Saja",
+    CUCI_LIPAT: "Cuci dan Lipat",
+    PAKET_LENGKAP: "Paket Lengkap",
+  };
+
+  return code ? (services[code] ?? code) : "Layanan Laundry";
+}
 
 export default function TicketDetail() {
-  const { code } = useParams<{ code: string }>();
+  const params = useParams<{ code: string }>();
+  const code = Array.isArray(params.code) ? params.code[0] : params.code;
 
-  const [ticket, setTicket] = useState<Ticket | null>(null);
+  const [ticket, setTicket] = useState<TicketData | null>(null);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
   const [err, setErr] = useState("");
+  const [origin, setOrigin] = useState("");
 
   useEffect(() => {
-    const normalizedCode = decodeURIComponent(code).trim().toUpperCase();
+    setOrigin(window.location.origin);
+  }, []);
 
-    const found = DEMO_TICKETS.find(
-      (item) => item.ticket_code?.toUpperCase() === normalizedCode,
-    );
+  useEffect(() => {
+    let active = true;
 
-    if (found) {
-      setTicket(found);
-      setErr("");
-    } else {
-      setTicket(null);
-      setErr("ID tiket tidak ditemukan pada data demonstrasi.");
+    async function loadTicket() {
+      if (!supabase) {
+        setErr("Konfigurasi Supabase belum tersedia.");
+        setLoading(false);
+        return;
+      }
+
+      if (!code) {
+        setErr("Kode tiket tidak tersedia.");
+        setLoading(false);
+        return;
+      }
+
+      try {
+        setLoading(true);
+        setErr("");
+
+        const normalizedCode = decodeURIComponent(String(code))
+          .trim()
+          .toUpperCase();
+
+        const { data, error } = await supabase
+          .from("tickets")
+          .select(
+            "id,ticket_code,customer_name,customer_phone,service_code,weight_kg,total_amount,status,payment_status,created_at,estimated_at,note",
+          )
+          .eq("ticket_code", normalizedCode)
+          .maybeSingle();
+
+        if (error) throw error;
+
+        if (!data) {
+          throw new Error(
+            "Tiket tidak ditemukan atau akun Anda tidak memiliki akses.",
+          );
+        }
+
+        if (active) {
+          setTicket(data as TicketData);
+        }
+      } catch (error) {
+        console.error("Gagal mengambil tiket:", error);
+
+        if (active) {
+          setTicket(null);
+          setErr(
+            error instanceof Error
+              ? error.message
+              : "Gagal mengambil informasi tiket.",
+          );
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
     }
 
-    setLoading(false);
+    void loadTicket();
+
+    return () => {
+      active = false;
+    };
   }, [code]);
 
   async function copyTicketCode() {
@@ -37,14 +133,20 @@ export default function TicketDetail() {
     try {
       await navigator.clipboard.writeText(ticket.ticket_code);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      setCopied(false);
       setErr("Kode tiket tidak dapat disalin. Silakan salin secara manual.");
     }
   }
 
-  const paymentStatus = ticket?.payment_status || "Belum tersedia";
+  const ticketUrl =
+    ticket && origin
+      ? `${origin}/ticket/${encodeURIComponent(ticket.ticket_code)}`
+      : "";
+
+  const qrImageUrl = ticketUrl
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&format=png&data=${encodeURIComponent(ticketUrl)}`
+    : "";
 
   return (
     <main className="shell">
@@ -54,33 +156,32 @@ export default function TicketDetail() {
         </Link>
 
         <nav>
-          <Link href="/">Beranda</Link>
+          <Link href="/account">Akun Saya</Link>
           <Link href="/scan">Scan QR</Link>
         </nav>
       </header>
 
       <section className="ticket-page">
         <div className="ticket-breadcrumb">
-          <Link href="/">Beranda</Link>
+          <Link href="/account">Akun Saya</Link>
           <span>/</span>
-          <span>Detail pesanan</span>
+          <span>Detail tiket</span>
         </div>
 
         {loading ? (
           <div className="ticket-card ticket-loading">
-            Memuat informasi tiket...
+            Memuat informasi tiket dari database...
           </div>
         ) : err || !ticket ? (
           <div className="ticket-card ticket-error">
             <div className="ticket-error-icon">!</div>
 
             <h2>Tiket tidak ditemukan</h2>
-
             <p>{err || "ID tiket tidak tersedia."}</p>
 
             <div className="ticket-actions">
-              <Link href="/" className="primary">
-                Kembali ke beranda
+              <Link href="/account" className="primary">
+                Kembali ke akun
               </Link>
 
               <Link href="/scan" className="secondary">
@@ -92,9 +193,9 @@ export default function TicketDetail() {
           <>
             <div className="ticket-heading">
               <div>
-                <span className="section-eyebrow">ORDER INFORMATION</span>
-                <h1>Detail pesanan</h1>
-                <p>Informasi penerimaan laundry Anda.</p>
+                <span className="section-eyebrow">VANTA LAUNDRYUNAI</span>
+                <h1>Tiket Laundry Anda</h1>
+                <p>Simpan ID tiket dan QR Code untuk keperluan pengambilan.</p>
               </div>
 
               <span className="ticket-status-badge">{ticket.status}</span>
@@ -103,16 +204,47 @@ export default function TicketDetail() {
             <div className="ticket-card">
               <div className="ticket-code-area">
                 <div>
-                  <span>ID TIKET ANDA</span>
-
+                  <span>ID TIKET LAUNDRY</span>
                   <strong>{ticket.ticket_code}</strong>
-
-                  <small>
-                    Gunakan kode ini untuk memeriksa perkembangan laundry.
-                  </small>
+                  <small>Gunakan ID ini untuk mencari pesanan Anda.</small>
                 </div>
 
                 <div className="ticket-code-symbol">✓</div>
+              </div>
+
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  gap: 12,
+                  padding: "24px 12px",
+                  marginTop: 20,
+                  border: "1px solid #e5e7eb",
+                  borderRadius: 14,
+                }}
+              >
+                <strong>QR CODE TIKET</strong>
+
+                {qrImageUrl ? (
+                  <img
+                    src={qrImageUrl}
+                    alt={`QR Code tiket ${ticket.ticket_code}`}
+                    width={220}
+                    height={220}
+                    style={{
+                      width: 220,
+                      height: 220,
+                      objectFit: "contain",
+                    }}
+                  />
+                ) : (
+                  <p>Menyiapkan QR Code...</p>
+                )}
+
+                <small style={{ textAlign: "center" }}>
+                  Pindai QR Code untuk membuka detail tiket ini.
+                </small>
               </div>
 
               <button
@@ -126,13 +258,33 @@ export default function TicketDetail() {
 
               <div className="ticket-info-grid">
                 <div className="ticket-info-item">
+                  <span>NAMA PELANGGAN</span>
+                  <b>{ticket.customer_name ?? "Pelanggan VANTA"}</b>
+                </div>
+
+                <div className="ticket-info-item">
+                  <span>LAYANAN</span>
+                  <b>{serviceName(ticket.service_code)}</b>
+                </div>
+
+                <div className="ticket-info-item">
+                  <span>BERAT CUCIAN</span>
+                  <b>{ticket.weight_kg ?? 0} kg</b>
+                </div>
+
+                <div className="ticket-info-item">
+                  <span>TOTAL PEMBAYARAN</span>
+                  <b>{formatRupiah(ticket.total_amount)}</b>
+                </div>
+
+                <div className="ticket-info-item">
                   <span>TANGGAL MASUK</span>
-                  <b>{fmt(ticket.created_at)}</b>
+                  <b>{formatDate(ticket.created_at)}</b>
                 </div>
 
                 <div className="ticket-info-item">
                   <span>ESTIMASI SELESAI</span>
-                  <b>{fmt(ticket.estimated_at)}</b>
+                  <b>{formatDate(ticket.estimated_at)}</b>
                 </div>
 
                 <div className="ticket-info-item">
@@ -142,7 +294,7 @@ export default function TicketDetail() {
 
                 <div className="ticket-info-item">
                   <span>STATUS PEMBAYARAN</span>
-                  <b>{paymentStatus}</b>
+                  <b>{ticket.payment_status}</b>
                 </div>
               </div>
 
@@ -156,13 +308,13 @@ export default function TicketDetail() {
               <div className="ticket-actions">
                 <Link
                   className="primary"
-                  href={"/status/" + encodeURIComponent(ticket.ticket_code)}
+                  href={`/status/${encodeURIComponent(ticket.ticket_code)}`}
                 >
                   Lihat perkembangan laundry →
                 </Link>
 
-                <Link className="secondary" href="/">
-                  Kembali ke beranda
+                <Link className="secondary" href="/account">
+                  Kembali ke akun
                 </Link>
               </div>
             </div>
@@ -170,8 +322,8 @@ export default function TicketDetail() {
             <div className="ticket-bottom-info">
               <strong>Informasi penting</strong>
               <p>
-                Simpan ID tiket Anda. Kode ini dapat digunakan untuk memeriksa
-                status laundry melalui halaman VANTA.
+                Simpan ID tiket dan QR Code Anda. Tunjukkan kepada petugas
+                ketika diperlukan untuk pemeriksaan atau pengambilan laundry.
               </p>
             </div>
           </>

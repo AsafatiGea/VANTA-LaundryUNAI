@@ -3,8 +3,12 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { supabase } from "@/lib/supabase";
 
 export default function RegisterPage() {
+  const router = useRouter();
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -16,25 +20,19 @@ export default function RegisterPage() {
 
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState<"error" | "success">("error");
+  const [submitting, setSubmitting] = useState(false);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
     setMessage("");
 
     const normalizedName = name.trim();
-    const normalizedEmail = email.trim();
-    const normalizedPhone = phone.trim();
+    const normalizedEmail = email.trim().toLowerCase();
+    const cleanPhone = phone.trim().replace(/[\s()-]/g, "");
 
-    if (normalizedName.length < 2) {
+    if (normalizedName.length < 2 || normalizedName.length > 120) {
       setMessageType("error");
-      setMessage("Nama lengkap minimal 2 karakter.");
-      return;
-    }
-
-    if (normalizedName.length > 120) {
-      setMessageType("error");
-      setMessage("Nama lengkap maksimal 120 karakter.");
+      setMessage("Nama lengkap harus terdiri dari 2–120 karakter.");
       return;
     }
 
@@ -47,7 +45,6 @@ export default function RegisterPage() {
     }
 
     const phonePattern = /^\+?[0-9]{8,15}$/;
-    const cleanPhone = normalizedPhone.replace(/[\s()-]/g, "");
 
     if (!phonePattern.test(cleanPhone)) {
       setMessageType("error");
@@ -67,10 +64,55 @@ export default function RegisterPage() {
       return;
     }
 
-    setMessageType("success");
-    setMessage(
-      "Form pendaftaran berhasil divalidasi. Pembuatan akun akan tersedia setelah integrasi backend.",
-    );
+    if (!supabase) {
+      setMessageType("error");
+      setMessage("Konfigurasi Supabase belum tersedia.");
+      return;
+    }
+
+    setSubmitting(true);
+
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email: normalizedEmail,
+        password,
+        options: {
+          data: {
+            full_name: normalizedName,
+            phone: cleanPhone,
+            account_type: "customer",
+          },
+        },
+      });
+
+      if (error) {
+        throw error;
+      }
+
+      if (data.session) {
+        setMessageType("success");
+        setMessage("Akun berhasil dibuat. Mengarahkan ke dashboard...");
+
+        router.replace("/account");
+        router.refresh();
+        return;
+      }
+
+      setMessageType("success");
+      setMessage(
+        "Pendaftaran berhasil. Silakan periksa email untuk melakukan verifikasi sebelum login.",
+      );
+    } catch (error) {
+      setMessageType("error");
+
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Pendaftaran gagal. Silakan coba kembali.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -262,8 +304,13 @@ export default function RegisterPage() {
               </div>
             </div>
 
-            <button className="primary wide auth-submit" type="submit">
-              Buat akun VANTA <span>→</span>
+            <button
+              className="primary wide auth-submit"
+              type="submit"
+              disabled={submitting}
+            >
+              {submitting ? "Membuat akun..." : "Buat akun VANTA"}
+              {!submitting && <span>→</span>}
             </button>
 
             {message && (
@@ -285,13 +332,6 @@ export default function RegisterPage() {
           <p className="auth-privacy">
             Informasi akun digunakan untuk kebutuhan layanan VANTA.
           </p>
-
-          <div className="auth-demo-notice">
-            <span>ⓘ</span>
-            <p>
-              Mode demonstrasi UI. Pendaftaran belum menyimpan akun ke database.
-            </p>
-          </div>
         </div>
       </section>
 
