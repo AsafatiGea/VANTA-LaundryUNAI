@@ -37,6 +37,7 @@ type Order = {
   status: string;
   payment_status: string;
   created_at: string;
+  created_by?: string | null;
   ticket_items?: OrderItem[];
 };
 
@@ -44,6 +45,13 @@ type ItemInput = {
   item_code: string;
   quantity: number;
   notes: string;
+};
+
+type Customer = {
+  user_id: string;
+  email: string;
+  display_name: string;
+  registered_at: string;
 };
 
 const STATUSES = ["Diterima", "Diproses", "Selesai", "Diambil"];
@@ -71,6 +79,10 @@ export default function Staff() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
+  const [staffName, setStaffName] = useState("Petugas VANTA");
+  const [staffRole, setStaffRole] = useState("");
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [customerLoading, setCustomerLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("Semua");
   const [showForm, setShowForm] = useState(true);
@@ -104,6 +116,7 @@ export default function Staff() {
               status,
               payment_status,
               created_at,
+              created_by,
               ticket_items (
                 item_name,
                 quantity,
@@ -149,6 +162,26 @@ export default function Staff() {
     }
   }, [serviceCode]);
 
+  async function loadCustomers() {
+    if (!supabase) return;
+
+    setCustomerLoading(true);
+    try {
+      const { data, error } = await supabase.rpc("staff_list_customers");
+      if (error) throw error;
+      setCustomers((data ?? []) as Customer[]);
+    } catch (error) {
+      console.error(error);
+      setMessage(
+        error instanceof Error
+          ? `Gagal mengambil data pelanggan: ${error.message}`
+          : "Gagal mengambil data pelanggan.",
+      );
+    } finally {
+      setCustomerLoading(false);
+    }
+  }
+
   const verifyStaff = useCallback(async () => {
     if (!supabase) {
       setMessage("Konfigurasi Supabase belum tersedia.");
@@ -189,8 +222,12 @@ export default function Staff() {
     }
 
     setEmail(user.email ?? "");
+    setStaffName(
+      user.user_metadata?.full_name || profile.display_name || "Petugas VANTA",
+    );
+    setStaffRole(profile.role || "staff");
     setLoggedIn(true);
-    await loadDashboard();
+    await Promise.all([loadDashboard(), loadCustomers()]);
   }, [loadDashboard]);
 
   useEffect(() => {
@@ -344,18 +381,16 @@ export default function Staff() {
   async function createOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!supabase) return;
-
-    if (
-      !customerName.trim() ||
-      !customerPhone.trim() ||
-      !customerEmail.trim()
-    ) {
-      setMessage("Lengkapi nama, nomor HP, dan email pelanggan.");
+    if (!customerName.trim() || !customerPhone.trim()) {
+      setMessage("Nama pelanggan dan nomor HP wajib diisi.");
       return;
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim())) {
+    // Email opsional. Format diperiksa hanya jika email diisi.
+    if (
+      customerEmail.trim() &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim())
+    ) {
       setMessage("Format email pelanggan belum benar.");
       return;
     }
@@ -406,7 +441,9 @@ export default function Staff() {
         p_weight_kg: numericWeight,
         p_items: payload,
         p_note: note.trim() || null,
-        p_customer_email: customerEmail.trim().toLowerCase(),
+        p_customer_email: customerEmail.trim()
+          ? customerEmail.trim().toLowerCase()
+          : null,
       });
 
       if (error) throw error;
@@ -528,6 +565,48 @@ export default function Staff() {
     }
   }
 
+  async function cancelOrder(id: string) {
+    if (!supabase) return;
+    const order = orders.find((entry) => entry.id === id);
+    if (!order) return;
+    if (order.payment_status === "Lunas") {
+      setMessage(
+        "Pesanan lunas tidak dapat dibatalkan langsung. Selesaikan proses pengembalian dana terlebih dahulu.",
+      );
+      return;
+    }
+    const reason = window.prompt("Alasan pembatalan pesanan:");
+    if (reason === null) return;
+    if (!reason.trim()) {
+      setMessage("Alasan pembatalan wajib diisi.");
+      return;
+    }
+    const confirmed = window.confirm(
+      `Batalkan pesanan ${order.ticket_code ?? order.id}? Pesanan tidak dihapus permanen dan riwayatnya tetap tersimpan.`,
+    );
+    if (!confirmed) return;
+    setSubmitting(true);
+    setMessage("");
+    try {
+      const { error } = await supabase.rpc("staff_cancel_ticket", {
+        p_ticket_id: id,
+        p_reason: reason.trim(),
+      });
+      if (error) throw error;
+      setMessage("Pesanan berhasil dibatalkan. Riwayat tetap tersimpan.");
+      await loadDashboard();
+    } catch (error) {
+      console.error(error);
+      setMessage(
+        error instanceof Error
+          ? `Gagal membatalkan pesanan: ${error.message}`
+          : "Gagal membatalkan pesanan.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   if (!loggedIn) {
     return (
       <main className="shell">
@@ -601,7 +680,7 @@ export default function Staff() {
   return (
     <main className="shell staff-app">
       <aside className="staff-sidebar">
-        <Link className="logo" href="/">
+        <Link className="logo" href="/staff">
           VANTA
         </Link>
         <span className="sidebar-caption">LAUNDRY MANAGEMENT</span>
@@ -617,13 +696,20 @@ export default function Staff() {
           <a className="sidebar-link" href="#buat-pesanan">
             ＋ Buat pesanan
           </a>
+          <a className="sidebar-link" href="#pelanggan">
+            ♙ Data pelanggan
+          </a>
+          <Link className="sidebar-link" href="/staff/settings">
+            ⚙ Pengaturan Akun
+          </Link>
         </div>
 
         <div className="sidebar-bottom">
           <div className="sidebar-user">
             <div className="user-avatar">P</div>
             <div>
-              <b>Petugas VANTA</b>
+              <b>{staffName}</b>
+              <small>{staffRole.toUpperCase()}</small>
               <small>{email}</small>
             </div>
           </div>
@@ -746,18 +832,19 @@ export default function Staff() {
                     />
                   </div>
                   <div className="form-field">
-                    <label>Email akun pelanggan</label>
+                    <label>Email akun pelanggan (opsional)</label>
                     <input
                       type="email"
                       value={customerEmail}
                       onChange={(e) => setCustomerEmail(e.target.value)}
-                      placeholder="Email yang terdaftar di VANTA"
+                      placeholder="Kosongkan jika pelanggan belum memiliki akun"
                       maxLength={254}
                       autoComplete="off"
-                      required
                     />
                     <small>
-                      Gunakan email yang terdaftar pada akun pelanggan VANTA.
+                      Jika email terdaftar di VANTA, pesanan akan terhubung
+                      dengan akun pelanggan. Jika tidak, pesanan dibuat sebagai
+                      pelanggan tamu.
                     </small>
                   </div>
                 </div>
@@ -996,6 +1083,7 @@ export default function Staff() {
                   "Selesai",
                   "Siap Diambil",
                   "Diambil",
+                  "Dibatalkan",
                 ].map((status) => (
                   <option key={status} value={status}>
                     {status}
@@ -1022,6 +1110,7 @@ export default function Staff() {
                       <th>TOTAL</th>
                       <th>STATUS CUCIAN</th>
                       <th>PEMBAYARAN</th>
+                      <th>AKSI</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1098,12 +1187,93 @@ export default function Staff() {
                             )}
                           </div>
                         </td>
+                        <td>
+                          {order.status !== "Dibatalkan" ? (
+                            <button
+                              type="button"
+                              className="remove-item"
+                              disabled={
+                                submitting || order.payment_status === "Lunas"
+                              }
+                              onClick={() => void cancelOrder(order.id)}
+                            >
+                              Batalkan
+                            </button>
+                          ) : (
+                            <span className="payment-pill unpaid">
+                              Dibatalkan
+                            </span>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
             )}
+          </section>
+
+          <section id="pelanggan" className="staff-section-card">
+            <div className="staff-section-heading">
+              <div>
+                <span className="section-eyebrow">CUSTOMER MANAGEMENT</span>
+                <h2>Data pelanggan</h2>
+                <p>Daftar akun pelanggan yang terdaftar di VANTA.</p>
+              </div>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => void loadCustomers()}
+                disabled={customerLoading}
+              >
+                {customerLoading ? "Memuat..." : "↻ Perbarui"}
+              </button>
+            </div>
+
+            <div className="order-count">
+              {customers.length} pelanggan terdaftar
+            </div>
+
+            {customerLoading ? (
+              <p className="muted">Mengambil data pelanggan...</p>
+            ) : customers.length === 0 ? (
+              <div className="empty-orders">
+                <b>Belum ada pelanggan terdaftar</b>
+                <p>Data pelanggan akan muncul setelah akun terdaftar.</p>
+              </div>
+            ) : (
+              <div className="orders-table-wrap">
+                <table className="orders-table">
+                  <thead>
+                    <tr>
+                      <th>NAMA PELANGGAN</th>
+                      <th>EMAIL</th>
+                      <th>TANGGAL PENDAFTARAN</th>
+                      <th>AKSES</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {customers.map((customer) => (
+                      <tr key={customer.user_id}>
+                        <td>
+                          <b>{customer.display_name}</b>
+                        </td>
+                        <td>{customer.email}</td>
+                        <td>{dateFormat(customer.registered_at)}</td>
+                        <td>
+                          <span className="payment-pill paid">Terdaftar</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <p className="tiny">
+              Staff hanya dapat melihat data pelanggan. Perubahan akun pelanggan
+              hanya dapat dilakukan oleh Admin.
+            </p>
           </section>
 
           <footer className="staff-footer">

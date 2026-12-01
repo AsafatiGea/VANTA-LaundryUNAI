@@ -8449,3 +8449,311 @@ textarea {
     padding: 9px 11px;
   }
 }
+
+/* =================================
+   VANTA CUSTOMER ACCOUNT SETTINGS
+================================= */
+
+.account-avatar-image {
+  display: block;
+  object-fit: cover;
+  overflow: hidden;
+}
+
+.account-profile-avatar.account-avatar-image {
+  width: 64px;
+  height: 64px;
+  margin-bottom: 12px;
+  border-radius: 50%;
+}
+
+.account-avatar.account-avatar-image {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+}
+
+.account-logout-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.account-logout-button:hover {
+  color: #c24141;
+}
+
+.account-settings-layout {
+  width: min(100% - 36px, 900px);
+  margin: 38px auto 55px;
+}
+
+.account-settings-heading {
+  margin-bottom: 24px;
+}
+
+.account-settings-heading h1 {
+  margin: 9px 0 7px;
+  font-size: 29px;
+  letter-spacing: -1px;
+}
+
+.account-settings-heading > p {
+  margin-bottom: 15px;
+  color: #809096;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.account-settings-back {
+  color: #087e83;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.account-settings-card {
+  margin-bottom: 17px;
+  padding: 24px;
+  background: #fff;
+  border: 1px solid #e7edef;
+  border-radius: 14px;
+  box-shadow: 0 2px 8px rgba(25, 50, 60, .03);
+}
+
+.account-settings-card-heading {
+  margin-bottom: 20px;
+}
+
+.account-settings-card-heading h2 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+.account-settings-card-heading p {
+  margin: 0;
+  color: #8b999e;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.account-photo-area {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+
+.account-settings-photo,
+.account-settings-photo-placeholder {
+  width: 100px;
+  height: 100px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+.account-settings-photo {
+  object-fit: cover;
+  border: 3px solid #e8f5f5;
+}
+
+.account-settings-photo-placeholder {
+  display: grid;
+  place-items: center;
+  background: #dff1ef;
+  color: #087e83;
+  font-size: 37px;
+  font-weight: 800;
+}
+
+.account-photo-actions {
+  min-width: 0;
+  display: grid;
+  gap: 7px;
+}
+
+.account-photo-actions > strong {
+  color: #193640;
+  font-size: 14px;
+}
+
+.account-photo-actions > span {
+  color: #8b999e;
+  font-size: 10px;
+}
+
+.account-settings-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 5px;
+}
+
+.account-settings-primary,
+.account-settings-secondary {
+  min-height: 39px;
+  padding: 9px 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: .2s ease;
+}
+
+.account-settings-primary {
+  border: 1px solid #087e83;
+  background: #087e83;
+  color: #fff;
+}
+
+.account-settings-primary:hover {
+  background: #066570;
+}
+
+.account-settings-secondary {
+  border: 1px solid #e5d7d7;
+  background: #fff;
+  color: #b44a4a;
+}
+
+.account-settings-secondary:hover {
+  background: #fff3f3;
+}
+
+.account-settings-primary:disabled,
+.account-settings-secondary:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.account-settings-form {
+  display: grid;
+  gap: 15px;
+}
+
+.account-settings-field {
+  display: grid;
+  gap: 7px;
+}
+
+.account-settings-field label {
+  color: #53656e;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.account-settings-field input {
+  width: 100%;
+  min-height: 43px;
+  padding: 11px 13px;
+  border: 1px solid #dce5e8;
+  border-radius: 9px;
+  outline: none;
+  background: #fff;
+  color: #193640;
+  font-size: 12px;
+  transition: border-color .2s ease, box-shadow .2s ease;
+}
+
+.account-settings-field input:focus {
+  border-color: #087e83;
+  box-shadow: 0 0 0 3px rgba(8, 127, 140, .09);
+}
+
+.account-settings-field input[readonly] {
+  background: #f5f8fa;
+  color: #87979d;
+  cursor: not-allowed;
+}
+
+.account-settings-form > .account-settings-primary {
+  width: fit-content;
+  min-width: 155px;
+  margin-top: 3px;
+}
+
+.account-settings-message {
+  margin-bottom: 16px;
+  padding: 13px 15px;
+  border-radius: 9px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.account-settings-message.success {
+  color: #16845b;
+  background: #e9f7ef;
+  border: 1px solid #d0ebdc;
+}
+
+.account-settings-message.error {
+  color: #c24141;
+  background: #fff0f0;
+  border: 1px solid #f2d4d4;
+}
+
+.account-settings-loading {
+  width: min(100% - 36px, 500px);
+  margin: 60px auto;
+  padding: 30px;
+  text-align: center;
+  background: #fff;
+  border: 1px solid #e7edef;
+  border-radius: 14px;
+}
+
+.account-settings-loading a {
+  color: #087e83;
+  font-weight: 700;
+}
+
+.account-profile-edit {
+  display: inline-flex;
+  margin-top: 20px;
+}
+
+.account-settings-footer {
+  padding: 18px 0;
+  color: #9aa8ac;
+  font-size: 10px;
+  text-align: center;
+}
+
+@media (max-width: 650px) {
+  .account-settings-layout {
+    width: calc(100% - 24px);
+    margin-top: 25px;
+  }
+
+  .account-settings-heading h1 {
+    font-size: 24px;
+  }
+
+  .account-settings-card {
+    padding: 18px;
+  }
+
+  .account-photo-area {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .account-settings-form > .account-settings-primary {
+    width: 100%;
+  }
+
+  .account-settings-buttons {
+    width: 100%;
+  }
+
+  .account-settings-buttons button {
+    flex: 1;
+  }
+
+  .account-nav {
+    gap: 10px;
+  }
+}

@@ -30,6 +30,7 @@ type Customer = {
   name: string;
   email: string;
   phone: string;
+  avatarUrl: string;
 };
 
 const FILTERS: FilterStatus[] = [
@@ -81,6 +82,30 @@ function statusClass(status: string) {
   return "account-pending";
 }
 
+function Avatar({
+  customer,
+  className,
+}: {
+  customer: Customer | null;
+  className: string;
+}) {
+  if (customer?.avatarUrl) {
+    return (
+      <img
+        src={customer.avatarUrl}
+        alt="Foto profil"
+        className={`${className} account-avatar-image`}
+      />
+    );
+  }
+
+  return (
+    <span className={className}>
+      {customer?.name?.charAt(0).toUpperCase() ?? "P"}
+    </span>
+  );
+}
+
 export default function AccountPage() {
   const router = useRouter();
 
@@ -117,21 +142,33 @@ export default function AccountPage() {
           return;
         }
 
+        const metadata = user.user_metadata ?? {};
+        const avatarPath =
+          typeof metadata.avatar_path === "string" ? metadata.avatar_path : "";
+
+        let avatarUrl = "";
+
+        if (avatarPath) {
+          const { data } = supabase.storage
+            .from("avatars")
+            .getPublicUrl(avatarPath);
+
+          avatarUrl = data.publicUrl;
+        }
+
         const customerName =
-          user.user_metadata?.full_name ||
-          user.user_metadata?.name ||
+          metadata.full_name ||
+          metadata.name ||
           user.email?.split("@")[0] ||
           "Pelanggan VANTA";
-
-        const customerEmail = user.email ?? "";
-        const customerPhone = user.user_metadata?.phone ?? "";
 
         if (active) {
           setCustomer({
             id: user.id,
             name: customerName,
-            email: customerEmail,
-            phone: customerPhone,
+            email: user.email ?? "",
+            phone: metadata.phone ?? "",
+            avatarUrl,
           });
         }
 
@@ -180,9 +217,9 @@ export default function AccountPage() {
       const code = (order.ticket_code ?? "").toLowerCase();
       const service = serviceName(order.service_code).toLowerCase();
 
-      const matchesSearch = code.includes(keyword) || service.includes(keyword);
-
-      return matchesFilter && matchesSearch;
+      return (
+        matchesFilter && (code.includes(keyword) || service.includes(keyword))
+      );
     });
   }, [orders, activeFilter, search]);
 
@@ -241,7 +278,6 @@ export default function AccountPage() {
   return (
     <main className="account-page">
       <header className="account-header">
-        {/* Logo tetap berada di area pelanggan */}
         <Link href="/account" className="account-brand">
           <span className="account-brand-icon">V</span>
           <span>
@@ -251,7 +287,6 @@ export default function AccountPage() {
         </Link>
 
         <nav className="account-nav">
-
           <Link href="/scan" className="account-nav-link">
             Scan Tiket
           </Link>
@@ -260,48 +295,46 @@ export default function AccountPage() {
             Notifikasi
           </Link>
 
-          <span className="account-avatar">
-            {customer?.name?.charAt(0).toUpperCase() ?? "P"}
-          </span>
+          <Link href="/account/settings" className="account-nav-link">
+            Pengaturan
+          </Link>
+
+          <Avatar customer={customer} className="account-avatar" />
         </nav>
       </header>
 
       <div className="account-layout">
         <aside className="account-sidebar">
           <div className="account-profile">
-            <div className="account-profile-avatar">
-              {customer?.name?.charAt(0).toUpperCase() ?? "P"}
-            </div>
+            <Avatar customer={customer} className="account-profile-avatar" />
 
             <strong>{customer?.name ?? "Pelanggan VANTA"}</strong>
-
             <span>{customer?.email ?? "-"}</span>
-
             <span className="account-member">MEMBER PELANGGAN</span>
           </div>
 
           <div className="account-side-menu">
-            <a href="#overview" className="active">
+            <Link href="#overview" className="active">
               <span>▦</span> Ringkasan
-            </a>
+            </Link>
 
-            <a href="#orders">
+            <Link href="#orders">
               <span>▤</span> Riwayat Pesanan
-            </a>
-
-            <a href="#profile">
-              <span>♙</span> Profil Saya
-            </a>
+            </Link>
 
             <Link href="/notifications">
               <span>♧</span> Notifikasi
+            </Link>
+
+            <Link href="/account/settings">
+              <span>⚙</span> Pengaturan
             </Link>
           </div>
 
           <div className="account-sidebar-bottom">
             <button
               type="button"
-              className="account-home-link"
+              className="account-home-link account-logout-button"
               onClick={logout}
               disabled={loggingOut}
             >
@@ -370,7 +403,6 @@ export default function AccountPage() {
             <div className="account-order-tools">
               <div className="account-search">
                 <span>⌕</span>
-
                 <input
                   type="search"
                   placeholder="Cari kode tiket atau layanan..."
@@ -406,9 +438,7 @@ export default function AccountPage() {
                       </strong>
 
                       <span>{serviceName(order.service_code)}</span>
-
                       <small>Pesanan: {formatDate(order.created_at)}</small>
-
                       <small>
                         Estimasi selesai: {formatDate(order.estimated_at)}
                       </small>
@@ -499,6 +529,13 @@ export default function AccountPage() {
                 <strong>{formatRupiah(totalSpending)}</strong>
               </div>
             </div>
+
+            <Link
+              href="/account/settings"
+              className="account-scan-button account-profile-edit"
+            >
+              ⚙ Kelola Pengaturan Akun
+            </Link>
           </section>
 
           <footer className="account-footer">

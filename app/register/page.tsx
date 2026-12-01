@@ -20,11 +20,14 @@ export default function RegisterPage() {
 
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState<"error" | "success">("error");
+  const [confirmationEmail, setConfirmationEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
     setMessage("");
+    setConfirmationEmail("");
 
     const normalizedName = name.trim();
     const normalizedEmail = email.trim().toLowerCase();
@@ -98,10 +101,14 @@ export default function RegisterPage() {
         return;
       }
 
+      setConfirmationEmail(normalizedEmail);
       setMessageType("success");
       setMessage(
-        "Pendaftaran berhasil. Silakan periksa email untuk melakukan verifikasi sebelum login.",
+        "Pendaftaran berhasil! Silakan periksa email Anda untuk mengonfirmasi pendaftaran akun VANTA.",
       );
+
+      setPassword("");
+      setConfirmPassword("");
     } catch (error) {
       setMessageType("error");
 
@@ -191,6 +198,7 @@ export default function RegisterPage() {
                 onChange={(event) => {
                   setName(event.target.value);
                   setMessage("");
+                  setConfirmationEmail("");
                 }}
                 placeholder="Masukkan nama lengkap"
                 autoComplete="name"
@@ -209,6 +217,7 @@ export default function RegisterPage() {
                 onChange={(event) => {
                   setEmail(event.target.value);
                   setMessage("");
+                  setConfirmationEmail("");
                 }}
                 placeholder="nama@email.com"
                 autoComplete="email"
@@ -228,6 +237,7 @@ export default function RegisterPage() {
                 onChange={(event) => {
                   setPhone(event.target.value);
                   setMessage("");
+                  setConfirmationEmail("");
                 }}
                 placeholder="08xxxxxxxxxx"
                 autoComplete="tel"
@@ -251,6 +261,7 @@ export default function RegisterPage() {
                   onChange={(event) => {
                     setPassword(event.target.value);
                     setMessage("");
+                    setConfirmationEmail("");
                   }}
                   placeholder="Minimal 8 karakter"
                   autoComplete="new-password"
@@ -282,6 +293,7 @@ export default function RegisterPage() {
                   onChange={(event) => {
                     setConfirmPassword(event.target.value);
                     setMessage("");
+                    setConfirmationEmail("");
                   }}
                   placeholder="Ulangi password"
                   autoComplete="new-password"
@@ -313,13 +325,95 @@ export default function RegisterPage() {
               {!submitting && <span>→</span>}
             </button>
 
-            {message && (
-              <div
-                className="auth-feedback"
-                role={messageType === "error" ? "alert" : "status"}
-                aria-live="polite"
-              >
+            {message && messageType === "error" && (
+              <div className="auth-feedback" role="alert" aria-live="polite">
                 {message}
+              </div>
+            )}
+
+            {message && messageType === "success" && (
+              <div
+                role="status"
+                aria-live="polite"
+                style={{
+                  marginTop: "18px",
+                  padding: "18px",
+                  border: "1px solid #86efac",
+                  borderRadius: "12px",
+                  background: "#f0fdf4",
+                  color: "#166534",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "10px",
+                    marginBottom: "12px",
+                    fontWeight: 700,
+                    fontSize: "16px",
+                  }}
+                >
+                  <span style={{ fontSize: "22px" }}>✉</span>
+                  Pendaftaran Berhasil!
+                </div>
+
+                <p style={{ margin: "0 0 12px", lineHeight: 1.7 }}>{message}</p>
+
+                {confirmationEmail && (
+                  <>
+                    <div
+                      style={{
+                        padding: "10px",
+                        background: "#ffffff",
+                        border: "1px solid #bbf7d0",
+                        borderRadius: "8px",
+                        fontWeight: 600,
+                        overflowWrap: "anywhere",
+                      }}
+                    >
+                      {confirmationEmail}
+                    </div>
+
+                    <ol
+                      style={{
+                        paddingLeft: "20px",
+                        margin: "14px 0",
+                        lineHeight: 1.8,
+                      }}
+                    >
+                      <li>Buka Gmail atau aplikasi email Anda.</li>
+                      <li>Cari email konfirmasi pendaftaran dari VANTA.</li>
+                      <li>Buka email tersebut, lalu klik tautan konfirmasi.</li>
+                      <li>
+                        Setelah berhasil dikonfirmasi, kembali ke halaman Login
+                        VANTA.
+                      </li>
+                    </ol>
+
+                    <p style={{ margin: 0, lineHeight: 1.7 }}>
+                      <strong>Belum menerima email?</strong> Periksa folder
+                      Spam, Promosi, atau coba beberapa saat lagi.
+                    </p>
+
+                    <div style={{ marginTop: "16px" }}>
+                      <Link
+                        href="/login"
+                        style={{
+                          display: "inline-block",
+                          padding: "10px 16px",
+                          borderRadius: "8px",
+                          background: "#166534",
+                          color: "#ffffff",
+                          textDecoration: "none",
+                          fontWeight: 600,
+                        }}
+                      >
+                        Ke halaman Login →
+                      </Link>
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </form>
