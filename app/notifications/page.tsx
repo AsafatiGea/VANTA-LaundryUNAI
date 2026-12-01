@@ -1,62 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { supabase } from "@/lib/supabase";
 
 type Category = "Pesanan" | "Pembayaran" | "Informasi";
 type FilterCategory = "Semua" | Category;
 
 type Notification = {
-  id: number;
+  id: string;
   title: string;
   description: string;
-  time: string;
+  created_at: string;
   category: Category;
-  unread: boolean;
-  ticket?: string;
+  is_read: boolean;
+  ticket_code: string | null;
 };
-
-const INITIAL_NOTIFICATIONS: Notification[] = [
-  {
-    id: 1,
-    title: "Pesanan sedang diproses",
-    description:
-      "Pesanan VNT-00125 telah diterima dan sedang dikerjakan oleh petugas laundry.",
-    time: "26 November 2026, 09.30",
-    category: "Pesanan",
-    unread: true,
-    ticket: "VNT-00125",
-  },
-  {
-    id: 2,
-    title: "Pembayaran berhasil",
-    description:
-      "Pembayaran untuk pesanan VNT-00125 telah berhasil dikonfirmasi.",
-    time: "26 November 2026, 09.15",
-    category: "Pembayaran",
-    unread: true,
-    ticket: "VNT-00125",
-  },
-  {
-    id: 3,
-    title: "Pesanan selesai",
-    description:
-      "Pesanan VNT-00126 telah selesai diproses dan siap untuk diambil.",
-    time: "25 November 2026, 15.00",
-    category: "Pesanan",
-    unread: false,
-    ticket: "VNT-00126",
-  },
-  {
-    id: 4,
-    title: "Selamat datang di VANTA",
-    description:
-      "Terima kasih telah menggunakan layanan laundry VANTA LaundryUNAI.",
-    time: "24 November 2026, 08.00",
-    category: "Informasi",
-    unread: false,
-  },
-];
 
 const CATEGORIES: FilterCategory[] = [
   "Semua",
@@ -66,14 +25,66 @@ const CATEGORIES: FilterCategory[] = [
 ];
 
 export default function NotificationsPage() {
-  const [notifications, setNotifications] = useState<Notification[]>(
-    INITIAL_NOTIFICATIONS,
-  );
-
+  const [notifications, setNotifications] = useState<Notification[]>([]);
   const [activeCategory, setActiveCategory] = useState<FilterCategory>("Semua");
 
+  const [loading, setLoading] = useState(true);
+  const [processing, setProcessing] = useState(false);
+  const [error, setError] = useState("");
+  const [userId, setUserId] = useState<string | null>(null);
+
+  const loadNotifications = useCallback(async () => {
+    if (!supabase) {
+      setError("Koneksi Supabase belum dikonfigurasi.");
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+
+    try {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError) throw authError;
+
+      if (!user) {
+        setUserId(null);
+        setNotifications([]);
+        setError("Silakan masuk ke akun VANTA untuk melihat notifikasi.");
+        return;
+      }
+
+      setUserId(user.id);
+
+      const { data, error: queryError } = await supabase
+        .from("notifications")
+        .select(
+          "id, title, description, created_at, category, is_read, ticket_code",
+        )
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false });
+
+      if (queryError) throw queryError;
+
+      setNotifications((data || []) as Notification[]);
+    } catch (err) {
+      console.error("Gagal memuat notifikasi:", err);
+      setError(err instanceof Error ? err.message : "Notifikasi gagal dimuat.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadNotifications();
+  }, [loadNotifications]);
+
   const unreadCount = useMemo(
-    () => notifications.filter((item) => item.unread).length,
+    () => notifications.filter((item) => !item.is_read).length,
     [notifications],
   );
 
@@ -86,26 +97,104 @@ export default function NotificationsPage() {
     [notifications, activeCategory],
   );
 
-  function markAsRead(id: number) {
+  async function markAsRead(id: string) {
+    if (!supabase || !userId) return;
+
+    const { error } = await supabase
+      .from("notifications")
+      .update({ is_read: true })
+      .eq("id", id)
+      .eq("user_id", userId);
+
+    if (error) {
+      setError("Gagal memperbarui status notifikasi.");
+      return;
+    }
+
     setNotifications((current) =>
       current.map((item) =>
-        item.id === id ? { ...item, unread: false } : item,
+        item.id === id ? { ...item, is_read: true } : item,
       ),
     );
   }
 
-  function markAllAsRead() {
-    setNotifications((current) =>
-      current.map((item) => ({ ...item, unread: false })),
+  async function markAllAsRead() {
+    if (!supabase || !userId || unreadCount === 0) return;
+
+    setProcessing(true);
+    setError("");
+
+    try {
+      const { error } = await supabase
+        .from("notifications")
+        .update({ is_read: true })
+        .eq("user_id", userId)
+        .eq("is_read", false);
+
+      if (error) throw error;
+
+      setNotifications((current) =>
+        current.map((item) => ({ ...item, is_read: true })),
+      );
+    } catch (err) {
+      console.error(err);
+      setError("Gagal menandai semua notifikasi sebagai dibaca.");
+    } finally {
+      setProcessing(false);
+    }
+  }
+
+  async function removeNotification(id: string) {
+    if (!supabase || !userId) return;
+
+    setProcessing(true);
+    setError("");
+
+    try {
+      const { error } = await supabase
+        .from("notifications")
+        .delete()
+        .eq("id", id)
+        .eq("user_id", userId);
+
+      if (error) throw error;
+
+      setNotifications((current) => current.filter((item) => item.id !== id));
+    } catch (err) {
+      console.error(err);
+      setError("Gagal menghapus notifikasi.");
+    } finally {
+      setProcessing(false);
+    }
+  }
+
+  async function clearAll() {
+    if (!supabase || !userId || notifications.length === 0) return;
+
+    const confirmed = window.confirm(
+      "Apakah Anda yakin ingin menghapus semua notifikasi? Tindakan ini tidak dapat dibatalkan.",
     );
-  }
 
-  function removeNotification(id: number) {
-    setNotifications((current) => current.filter((item) => item.id !== id));
-  }
+    if (!confirmed) return;
 
-  function clearAll() {
-    setNotifications([]);
+    setProcessing(true);
+    setError("");
+
+    try {
+      const { error } = await supabase
+        .from("notifications")
+        .delete()
+        .eq("user_id", userId);
+
+      if (error) throw error;
+
+      setNotifications([]);
+    } catch (err) {
+      console.error(err);
+      setError("Gagal menghapus semua notifikasi.");
+    } finally {
+      setProcessing(false);
+    }
   }
 
   function getCategoryCount(category: FilterCategory) {
@@ -134,6 +223,17 @@ export default function NotificationsPage() {
       default:
         return "order";
     }
+  }
+
+  function formatTime(value: string) {
+    return new Intl.DateTimeFormat("id-ID", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Asia/Jakarta",
+    }).format(new Date(value));
   }
 
   return (
@@ -194,7 +294,7 @@ export default function NotificationsPage() {
               <button
                 type="button"
                 onClick={markAllAsRead}
-                disabled={unreadCount === 0}
+                disabled={unreadCount === 0 || processing}
               >
                 Tandai semua dibaca
               </button>
@@ -203,19 +303,37 @@ export default function NotificationsPage() {
                 type="button"
                 className="notification-clear"
                 onClick={clearAll}
-                disabled={notifications.length === 0}
+                disabled={notifications.length === 0 || processing}
               >
-                Hapus semua
+                {processing ? "Memproses..." : "Hapus semua"}
               </button>
             </div>
           </div>
 
+          {error && (
+            <div role="alert" className="notification-error">
+              {error}
+              {!userId && (
+                <p>
+                  <Link href="/login">Masuk ke akun VANTA</Link>
+                </p>
+              )}
+            </div>
+          )}
+
           <div className="notification-list">
-            {filteredNotifications.length > 0 ? (
+            {loading ? (
+              <div className="notification-empty">
+                <strong>Memuat notifikasi...</strong>
+                <p>Mohon tunggu sebentar.</p>
+              </div>
+            ) : filteredNotifications.length > 0 ? (
               filteredNotifications.map((item) => (
                 <article
                   key={item.id}
-                  className={`notification-item ${item.unread ? "unread" : ""}`}
+                  className={`notification-item ${
+                    !item.is_read ? "unread" : ""
+                  }`}
                 >
                   <div
                     className={`notification-icon ${getCategoryClass(
@@ -230,7 +348,7 @@ export default function NotificationsPage() {
                     <div className="notification-item-heading">
                       <strong>{item.title}</strong>
 
-                      {item.unread && (
+                      {!item.is_read && (
                         <span className="notification-new">BARU</span>
                       )}
                     </div>
@@ -240,23 +358,31 @@ export default function NotificationsPage() {
                     <div className="notification-meta">
                       <span>{item.category}</span>
                       <span>•</span>
-                      <time>{item.time}</time>
+                      <time dateTime={item.created_at}>
+                        {formatTime(item.created_at)}
+                      </time>
                     </div>
 
                     <div className="notification-item-actions">
-                      {item.ticket && (
+                      {item.ticket_code && (
                         <Link
-                          href={`/ticket/${encodeURIComponent(item.ticket)}`}
-                          onClick={() => markAsRead(item.id)}
+                          href={`/ticket/${encodeURIComponent(
+                            item.ticket_code,
+                          )}`}
+                          onClick={() => {
+                            if (!item.is_read) {
+                              void markAsRead(item.id);
+                            }
+                          }}
                         >
                           Lihat tiket →
                         </Link>
                       )}
 
-                      {item.unread && (
+                      {!item.is_read && (
                         <button
                           type="button"
-                          onClick={() => markAsRead(item.id)}
+                          onClick={() => void markAsRead(item.id)}
                         >
                           Tandai dibaca
                         </button>
@@ -268,7 +394,8 @@ export default function NotificationsPage() {
                     type="button"
                     className="notification-delete"
                     aria-label={`Hapus notifikasi ${item.title}`}
-                    onClick={() => removeNotification(item.id)}
+                    onClick={() => void removeNotification(item.id)}
+                    disabled={processing}
                   >
                     ×
                   </button>
@@ -290,8 +417,9 @@ export default function NotificationsPage() {
           <div>
             <strong>Informasi notifikasi</strong>
             <p>
-              Notifikasi pada halaman ini masih berupa data demonstrasi.
-              Notifikasi otomatis akan diaktifkan setelah integrasi backend.
+              Notifikasi tersimpan secara permanen di akun VANTA Anda.
+              Penghapusan notifikasi tidak menghapus data pesanan maupun
+              pembayaran.
             </p>
           </div>
         </div>

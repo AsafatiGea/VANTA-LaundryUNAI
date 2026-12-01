@@ -105,11 +105,12 @@ export default function AccountPage() {
       }
 
       try {
-        const { data, error } = await supabase.auth.getUser();
+        const {
+          data: { user },
+          error,
+        } = await supabase.auth.getUser();
 
         if (error) throw error;
-
-        const user = data.user;
 
         if (!user) {
           router.replace("/login");
@@ -203,9 +204,16 @@ export default function AccountPage() {
     .reduce((total, order) => total + Number(order.total_amount ?? 0), 0);
 
   async function logout() {
-    if (!supabase) return;
+    if (!supabase || loggingOut) return;
+
+    const confirmed = window.confirm(
+      "Apakah Anda yakin ingin keluar dari akun VANTA?",
+    );
+
+    if (!confirmed) return;
 
     setLoggingOut(true);
+    setErrorMessage("");
 
     const { error } = await supabase.auth.signOut();
 
@@ -216,6 +224,7 @@ export default function AccountPage() {
     }
 
     router.replace("/login");
+    router.refresh();
   }
 
   if (loading) {
@@ -232,6 +241,7 @@ export default function AccountPage() {
   return (
     <main className="account-page">
       <header className="account-header">
+        {/* Logo tetap berada di area pelanggan */}
         <Link href="/account" className="account-brand">
           <span className="account-brand-icon">V</span>
           <span>
@@ -267,6 +277,7 @@ export default function AccountPage() {
             </div>
 
             <strong>{customer?.name ?? "Pelanggan VANTA"}</strong>
+
             <span>{customer?.email ?? "-"}</span>
 
             <span className="account-member">MEMBER PELANGGAN</span>
@@ -318,7 +329,7 @@ export default function AccountPage() {
           </div>
 
           {errorMessage && (
-            <div className="account-empty">
+            <div className="account-empty" role="alert">
               <strong>Informasi dashboard</strong>
               <p>{errorMessage}</p>
             </div>
@@ -429,7 +440,9 @@ export default function AccountPage() {
 
                       {order.ticket_code && (
                         <Link
-                          href={`/ticket/${encodeURIComponent(order.ticket_code)}`}
+                          href={`/ticket/${encodeURIComponent(
+                            order.ticket_code,
+                          )}`}
                         >
                           Detail →
                         </Link>
