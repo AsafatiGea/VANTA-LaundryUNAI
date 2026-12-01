@@ -248,8 +248,7 @@ export default function NotificationsPage() {
         </Link>
 
         <nav className="notification-nav">
-          <Link href="/">Beranda</Link>
-          <Link href="/account">Dashboard Saya</Link>
+          <Link href="/account">Kembali ke Beranda</Link>
           <Link href="/scan">Lacak Tiket</Link>
         </nav>
       </header>

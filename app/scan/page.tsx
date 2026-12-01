@@ -99,7 +99,7 @@ export default function ScanPage() {
   return (
     <main className="scan-page">
       <header className="scan-header">
-        <Link href="/" className="scan-brand">
+        <Link href="/account" className="scan-brand">
           <span className="scan-brand-icon">V</span>
           <span>
             <strong>VANTA</strong>
@@ -107,7 +107,7 @@ export default function ScanPage() {
           </span>
         </Link>
 
-        <Link href="/" className="scan-back">
+        <Link href="/account" className="scan-back">
           ← Kembali ke Beranda
         </Link>
       </header>

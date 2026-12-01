@@ -251,9 +251,6 @@ export default function AccountPage() {
         </Link>
 
         <nav className="account-nav">
-          <Link href="/account" className="account-nav-link">
-            Dashboard
-          </Link>
 
           <Link href="/scan" className="account-nav-link">
             Scan Tiket
