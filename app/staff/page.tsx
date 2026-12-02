@@ -229,10 +229,14 @@ export default function Staff() {
   async function loadPaymentProofs() {
     if (!supabase) return;
 
+    // Simpan client yang sudah dipastikan tersedia agar TypeScript
+    // tetap mengenali nilainya di dalam callback Promise.all/map.
+    const client = supabase;
+
     setProofLoading(true);
 
     try {
-      const { data: proofs, error } = await supabase
+      const { data: proofs, error } = await client
         .from("payment_proofs")
         .select(
           `
@@ -265,7 +269,7 @@ export default function Staff() {
       }[] = [];
 
       if (ticketIds.length > 0) {
-        const { data, error: ticketError } = await supabase
+        const { data, error: ticketError } = await client
           .from("tickets")
           .select("id,customer_name,ticket_code,total_amount")
           .in("id", ticketIds);
@@ -277,7 +281,7 @@ export default function Staff() {
 
       const enriched = await Promise.all(
         rows.map(async (proof) => {
-          const { data: imageData, error: imageError } = await supabase.storage
+          const { data: imageData, error: imageError } = await client.storage
             .from("payment-proofs")
             .createSignedUrl(proof.storage_path, 300);
 
