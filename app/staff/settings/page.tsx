@@ -1,1128 +1,1924 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import {
-  ChangeEvent,
-  FormEvent,
-  PointerEvent as ReactPointerEvent,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
 import { supabase } from "@/lib/supabase";
 
-type Profile = {
+type Service = {
+  service_code: string;
+  service_name: string;
+  price_per_kg: number;
+  active: boolean;
+};
+
+type CatalogItem = {
+  item_code: string;
+  item_name: string;
+  variant: string | null;
+  price: number;
+  active: boolean;
+};
+
+type OrderItem = {
+  item_name: string | null;
+  quantity: number;
+  line_total: number | null;
+};
+
+type Order = {
   id: string;
-  name: string;
+  ticket_code: string | null;
+  customer_name: string | null;
+  customer_phone: string | null;
+  service_code: string | null;
+  weight_kg: number | null;
+  total_amount: number | null;
+  status: string;
+  payment_status: string;
+  created_at: string;
+  created_by?: string | null;
+  ticket_items?: OrderItem[];
+};
+
+type ItemInput = {
+  item_code: string;
+  quantity: number;
+  notes: string;
+};
+
+type Customer = {
+  user_id: string;
   email: string;
-  phone: string;
-  avatarUrl: string;
-  avatarPath: string;
+  display_name: string;
+  registered_at: string;
 };
 
-type CropPosition = {
-  x: number;
-  y: number;
+type PaymentProof = {
+  id: string;
+  payment_id: string;
+  ticket_id: string;
+  storage_path: string;
+  status: "pending" | "approved" | "rejected";
+  submitted_at: string;
+  rejection_reason: string | null;
+  method_type: string | null;
+  destination_name: string | null;
+  destination_number: string | null;
+  destination_bank: string | null;
+  image_url?: string;
+  customer_name?: string;
+  ticket_code?: string | null;
+  total_amount?: number;
 };
 
-const MAX_FILE_SIZE = 4 * 1024 * 1024;
-const CROP_SIZE = 280;
-const OUTPUT_SIZE = 1000;
+const STATUSES = ["Diterima", "Diproses", "Selesai", "Diambil"];
 
-export default function AccountSettingsPage() {
-  const router = useRouter();
-  const fileInput = useRef<HTMLInputElement>(null);
-  const cropImageRef = useRef<HTMLImageElement>(null);
+const money = (value: number) =>
+  new Intl.NumberFormat("id-ID", {
+    style: "currency",
+    currency: "IDR",
+    maximumFractionDigits: 0,
+  }).format(value);
 
-  const dragStart = useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    originX: number;
-    originY: number;
-  } | null>(null);
-
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [newEmail, setNewEmail] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-
-  const [loading, setLoading] = useState(true);
-  const [savingProfile, setSavingProfile] = useState(false);
-  const [savingEmail, setSavingEmail] = useState(false);
-  const [savingPassword, setSavingPassword] = useState(false);
-  const [uploadingPhoto, setUploadingPhoto] = useState(false);
-
-  const [message, setMessage] = useState("");
-  const [errorMessage, setErrorMessage] = useState("");
-
-  // State untuk penyesuaian foto
-  const [cropUrl, setCropUrl] = useState("");
-  const [cropZoom, setCropZoom] = useState(1);
-  const [cropPosition, setCropPosition] = useState<CropPosition>({
-    x: 0,
-    y: 0,
+const dateFormat = (value: string) =>
+  new Date(value).toLocaleString("id-ID", {
+    dateStyle: "medium",
+    timeStyle: "short",
   });
-  const [cropImageLoaded, setCropImageLoaded] = useState(false);
 
-  useEffect(() => {
-    let active = true;
+export default function Staff() {
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [loggedIn, setLoggedIn] = useState(false);
 
-    async function loadProfile() {
-      if (!supabase) {
-        setErrorMessage("Konfigurasi Supabase belum tersedia.");
-        setLoading(false);
-        return;
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [message, setMessage] = useState("");
+
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [services, setServices] = useState<Service[]>([]);
+  const [catalog, setCatalog] = useState<CatalogItem[]>([]);
+
+  const [staffName, setStaffName] = useState("Petugas VANTA");
+  const [staffRole, setStaffRole] = useState("");
+
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [customerLoading, setCustomerLoading] = useState(false);
+
+  const [paymentProofs, setPaymentProofs] = useState<PaymentProof[]>([]);
+  const [proofLoading, setProofLoading] = useState(false);
+
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("Semua");
+  const [showForm, setShowForm] = useState(true);
+
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [customerEmail, setCustomerEmail] = useState("");
+  const [serviceCode, setServiceCode] = useState("");
+  const [weight, setWeight] = useState("");
+  const [note, setNote] = useState("");
+  const [items, setItems] = useState<ItemInput[]>([]);
+
+  // ==========================================
+  // LOAD DASHBOARD
+  // ==========================================
+
+  const loadDashboard = useCallback(async () => {
+    if (!supabase) return;
+
+    setLoading(true);
+
+    try {
+      const [ordersResult, servicesResult, itemsResult] = await Promise.all([
+        supabase
+          .from("tickets")
+          .select(
+            `
+              id,
+              ticket_code,
+              customer_name,
+              customer_phone,
+              service_code,
+              weight_kg,
+              total_amount,
+              status,
+              payment_status,
+              created_at,
+              created_by,
+              ticket_items (
+                item_name,
+                quantity,
+                line_total
+              )
+            `,
+          )
+          .is("deleted_at", null)
+          .order("created_at", { ascending: false }),
+
+        supabase
+          .from("service_catalog")
+          .select("service_code,service_name,price_per_kg,active")
+          .eq("active", true)
+          .order("service_code"),
+
+        supabase
+          .from("item_catalog")
+          .select("item_code,item_name,variant,price,active")
+          .eq("active", true)
+          .order("item_name"),
+      ]);
+
+      if (ordersResult.error) throw ordersResult.error;
+      if (servicesResult.error) throw servicesResult.error;
+      if (itemsResult.error) throw itemsResult.error;
+
+      setOrders((ordersResult.data ?? []) as Order[]);
+      setServices((servicesResult.data ?? []) as Service[]);
+      setCatalog((itemsResult.data ?? []) as CatalogItem[]);
+
+      if (!serviceCode && servicesResult.data?.length) {
+        setServiceCode(servicesResult.data[0].service_code);
       }
+    } catch (error) {
+      console.error(error);
 
-      try {
-        const {
-          data: { session },
-          error,
-        } = await supabase.auth.getSession();
-
-        if (error) throw error;
-
-        if (!session?.user) {
-          router.replace("/staff");
-          return;
-        }
-
-        const user = session.user;
-        const { data: staffProfile, error: staffError } = await supabase
-          .from("staff_profiles")
-          .select("user_id,role")
-          .eq("user_id", user.id)
-          .maybeSingle();
-
-        if (
-          staffError ||
-          !staffProfile ||
-          !["staff", "admin"].includes(staffProfile.role)
-        ) {
-          await supabase.auth.signOut();
-          router.replace("/staff");
-          return;
-        }
-
-        const metadata = user.user_metadata ?? {};
-
-        const avatarPath =
-          typeof metadata.avatar_path === "string" ? metadata.avatar_path : "";
-
-        let avatarUrl = "";
-
-        if (avatarPath) {
-          const { data } = supabase.storage
-            .from("avatars")
-            .getPublicUrl(avatarPath);
-
-          avatarUrl = data.publicUrl;
-        }
-
-        if (!active) return;
-
-        const currentProfile: Profile = {
-          id: user.id,
-          name:
-            metadata.full_name ||
-            metadata.name ||
-            user.email?.split("@")[0] ||
-            "Pelanggan VANTA",
-          email: user.email ?? "",
-          phone: metadata.phone ?? "",
-          avatarUrl,
-          avatarPath,
-        };
-
-        setProfile(currentProfile);
-        setName(currentProfile.name);
-        setPhone(currentProfile.phone);
-        setNewEmail(currentProfile.email);
-      } catch (error) {
-        if (active) {
-          setErrorMessage(
-            error instanceof Error
-              ? error.message
-              : "Gagal memuat informasi akun.",
-          );
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
+      setMessage(
+        error instanceof Error
+          ? `Gagal mengambil data: ${error.message}`
+          : "Gagal mengambil data dashboard.",
+      );
+    } finally {
+      setLoading(false);
     }
+  }, [serviceCode]);
 
-    void loadProfile();
+  // ==========================================
+  // LOAD CUSTOMERS
+  // ==========================================
 
-    return () => {
-      active = false;
-    };
-  }, [router]);
+  async function loadCustomers() {
+    if (!supabase) return;
 
-  // Membersihkan URL sementara setelah foto ditutup atau diganti
-  useEffect(() => {
-    return () => {
-      if (cropUrl) URL.revokeObjectURL(cropUrl);
-    };
-  }, [cropUrl]);
+    setCustomerLoading(true);
 
-  function clearMessages() {
-    setMessage("");
-    setErrorMessage("");
+    try {
+      const { data, error } = await supabase.rpc("staff_list_customers");
+
+      if (error) throw error;
+
+      setCustomers((data ?? []) as Customer[]);
+    } catch (error) {
+      console.error(error);
+
+      setMessage(
+        error instanceof Error
+          ? `Gagal mengambil data pelanggan: ${error.message}`
+          : "Gagal mengambil data pelanggan.",
+      );
+    } finally {
+      setCustomerLoading(false);
+    }
   }
 
-  function closeCropper() {
-    setCropUrl("");
-    setCropZoom(1);
-    setCropPosition({ x: 0, y: 0 });
-    setCropImageLoaded(false);
-    dragStart.current = null;
+  // ==========================================
+  // LOAD PAYMENT PROOFS
+  // ==========================================
 
-    if (fileInput.current) {
-      fileInput.current.value = "";
+  async function loadPaymentProofs() {
+    if (!supabase) return;
+
+    // Simpan client yang sudah dipastikan tersedia agar TypeScript
+    // tetap mengenali nilainya di dalam callback Promise.all/map.
+    const client = supabase;
+
+    setProofLoading(true);
+
+    try {
+      const { data: proofs, error } = await client
+        .from("payment_proofs")
+        .select(
+          `
+          id,
+          payment_id,
+          ticket_id,
+          storage_path,
+          status,
+          submitted_at,
+          rejection_reason,
+          method_type,
+          destination_name,
+          destination_number,
+          destination_bank
+        `,
+        )
+        .order("submitted_at", { ascending: false });
+
+      if (error) throw error;
+
+      const rows = proofs ?? [];
+
+      const ticketIds = [...new Set(rows.map((proof) => proof.ticket_id))];
+
+      let tickets: {
+        id: string;
+        customer_name: string | null;
+        ticket_code: string | null;
+        total_amount: number | null;
+      }[] = [];
+
+      if (ticketIds.length > 0) {
+        const { data, error: ticketError } = await client
+          .from("tickets")
+          .select("id,customer_name,ticket_code,total_amount")
+          .in("id", ticketIds);
+
+        if (ticketError) throw ticketError;
+
+        tickets = data ?? [];
+      }
+
+      const enriched = await Promise.all(
+        rows.map(async (proof) => {
+          const { data: imageData, error: imageError } = await client.storage
+            .from("payment-proofs")
+            .createSignedUrl(proof.storage_path, 300);
+
+          if (imageError) {
+            console.error("Gagal membuat URL bukti:", imageError);
+          }
+
+          const ticket = tickets.find((item) => item.id === proof.ticket_id);
+
+          return {
+            ...proof,
+            image_url: imageData?.signedUrl,
+            customer_name: ticket?.customer_name ?? "Pelanggan",
+            ticket_code: ticket?.ticket_code ?? null,
+            total_amount: Number(ticket?.total_amount ?? 0),
+          } as PaymentProof;
+        }),
+      );
+
+      setPaymentProofs(enriched);
+    } catch (error) {
+      console.error(error);
+
+      setMessage(
+        error instanceof Error
+          ? `Gagal mengambil bukti pembayaran: ${error.message}`
+          : "Gagal mengambil bukti pembayaran.",
+      );
+    } finally {
+      setProofLoading(false);
     }
   }
 
-  // Memilih foto, lalu membuka layar penyesuaian
-  function handleSelectPhoto(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+  // ==========================================
+  // VERIFY STAFF
+  // ==========================================
 
-    if (!file) return;
-
-    clearMessages();
-
-    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
-
-    if (!allowedTypes.includes(file.type)) {
-      setErrorMessage("Gunakan foto JPG, PNG, atau WebP.");
-      event.target.value = "";
+  const verifyStaff = useCallback(async () => {
+    if (!supabase) {
+      setMessage("Konfigurasi Supabase belum tersedia.");
+      setLoading(false);
       return;
     }
 
-    if (file.size > MAX_FILE_SIZE) {
-      setErrorMessage("Ukuran foto asli maksimal 4 MB.");
-      event.target.value = "";
+    const { data, error } = await supabase.auth.getSession();
+
+    if (error || !data.session) {
+      setLoggedIn(false);
+      setLoading(false);
       return;
     }
 
-    const temporaryUrl = URL.createObjectURL(file);
+    const user = data.session.user;
 
-    setCropZoom(1);
-    setCropPosition({ x: 0, y: 0 });
-    setCropImageLoaded(false);
-    setCropUrl(temporaryUrl);
-  }
+    const { data: profile, error: profileError } = await supabase
+      .from("staff_profiles")
+      .select("display_name,role")
+      .eq("user_id", user.id)
+      .maybeSingle();
 
-  function getImageSize() {
-    const image = cropImageRef.current;
+    if (profileError || !profile) {
+      await supabase.auth.signOut();
 
-    if (!image) return null;
-
-    const scale = Math.max(
-      CROP_SIZE / image.naturalWidth,
-      CROP_SIZE / image.naturalHeight,
-    );
-
-    return {
-      width: image.naturalWidth * scale * cropZoom,
-      height: image.naturalHeight * scale * cropZoom,
-    };
-  }
-
-  function clampPosition(x: number, y: number): CropPosition {
-    const size = getImageSize();
-
-    if (!size) return { x, y };
-
-    const maxX = Math.max(0, (size.width - CROP_SIZE) / 2);
-    const maxY = Math.max(0, (size.height - CROP_SIZE) / 2);
-
-    return {
-      x: Math.min(maxX, Math.max(-maxX, x)),
-      y: Math.min(maxY, Math.max(-maxY, y)),
-    };
-  }
-
-  function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    if (!cropImageLoaded) return;
-
-    event.currentTarget.setPointerCapture(event.pointerId);
-
-    dragStart.current = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      originX: cropPosition.x,
-      originY: cropPosition.y,
-    };
-  }
-
-  function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
-    const start = dragStart.current;
-
-    if (!start || start.pointerId !== event.pointerId) return;
-
-    const nextX = start.originX + event.clientX - start.startX;
-    const nextY = start.originY + event.clientY - start.startY;
-
-    setCropPosition(clampPosition(nextX, nextY));
-  }
-
-  function handlePointerUp(event: ReactPointerEvent<HTMLDivElement>) {
-    if (dragStart.current?.pointerId === event.pointerId) {
-      dragStart.current = null;
-    }
-  }
-
-  function handleZoomChange(value: number) {
-    setCropZoom(value);
-
-    const image = cropImageRef.current;
-
-    if (!image) return;
-
-    const scale = Math.max(
-      CROP_SIZE / image.naturalWidth,
-      CROP_SIZE / image.naturalHeight,
-    );
-
-    const width = image.naturalWidth * scale * value;
-    const height = image.naturalHeight * scale * value;
-
-    const maxX = Math.max(0, (width - CROP_SIZE) / 2);
-    const maxY = Math.max(0, (height - CROP_SIZE) / 2);
-
-    setCropPosition((current) => ({
-      x: Math.min(maxX, Math.max(-maxX, current.x)),
-      y: Math.min(maxY, Math.max(-maxY, current.y)),
-    }));
-  }
-
-  // Memotong foto sesuai posisi dan ukuran yang dipilih
-  async function createCroppedImage(): Promise<Blob> {
-    const image = cropImageRef.current;
-
-    if (!image || !cropImageLoaded) {
-      throw new Error("Foto belum siap diproses.");
+      setLoggedIn(false);
+      setMessage("Akun ini belum terdaftar sebagai petugas VANTA.");
+      setLoading(false);
+      return;
     }
 
-    const scale = Math.max(
-      CROP_SIZE / image.naturalWidth,
-      CROP_SIZE / image.naturalHeight,
-    );
+    if (!["staff", "admin"].includes(profile.role)) {
+      await supabase.auth.signOut();
 
-    const displayWidth = image.naturalWidth * scale * cropZoom;
-    const displayHeight = image.naturalHeight * scale * cropZoom;
-
-    const imageLeft = (CROP_SIZE - displayWidth) / 2 + cropPosition.x;
-
-    const imageTop = (CROP_SIZE - displayHeight) / 2 + cropPosition.y;
-
-    const sourceScale = displayWidth / image.naturalWidth;
-
-    const sourceX = Math.max(0, -imageLeft / sourceScale);
-    const sourceY = Math.max(0, -imageTop / sourceScale);
-
-    const sourceSize = CROP_SIZE / sourceScale;
-
-    const canvas = document.createElement("canvas");
-    canvas.width = OUTPUT_SIZE;
-    canvas.height = OUTPUT_SIZE;
-
-    const context = canvas.getContext("2d");
-
-    if (!context) {
-      throw new Error("Gagal memproses foto.");
+      setLoggedIn(false);
+      setMessage("Akun tidak memiliki hak akses Staff atau Admin.");
+      setLoading(false);
+      return;
     }
 
-    context.drawImage(
-      image,
-      sourceX,
-      sourceY,
-      sourceSize,
-      sourceSize,
-      0,
-      0,
-      OUTPUT_SIZE,
-      OUTPUT_SIZE,
+    setEmail(user.email ?? "");
+
+    setStaffName(
+      user.user_metadata?.full_name || profile.display_name || "Petugas VANTA",
     );
 
-    const blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(resolve, "image/webp", 0.85);
+    setStaffRole(profile.role || "staff");
+    setLoggedIn(true);
+
+    await Promise.all([loadDashboard(), loadCustomers(), loadPaymentProofs()]);
+  }, [loadDashboard]);
+
+  useEffect(() => {
+    void verifyStaff();
+
+    if (!supabase) return;
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") {
+        setLoggedIn(false);
+        setOrders([]);
+        setPaymentProofs([]);
+      }
+
+      if (event === "SIGNED_IN") {
+        window.location.reload();
+      }
     });
 
-    if (!blob) {
-      throw new Error("Gagal menghasilkan foto profil.");
-    }
+    return () => subscription.unsubscribe();
+  }, [verifyStaff]);
 
-    if (blob.size > MAX_FILE_SIZE) {
-      throw new Error("Ukuran foto hasil penyesuaian lebih dari 4 MB.");
-    }
+  // ==========================================
+  // LOGIN
+  // ==========================================
 
-    return blob;
-  }
-
-  // Simpan hasil potongan ke Supabase Storage
-  async function confirmCrop() {
-    if (!supabase || !profile || uploadingPhoto) return;
-
-    clearMessages();
-    setUploadingPhoto(true);
-
-    let uploadedPath = "";
-
-    try {
-      const croppedBlob = await createCroppedImage();
-
-      uploadedPath = `${profile.id}/avatar-${Date.now()}.webp`;
-
-      const { error: uploadError } = await supabase.storage
-        .from("avatars")
-        .upload(uploadedPath, croppedBlob, {
-          contentType: "image/webp",
-          upsert: false,
-          cacheControl: "3600",
-        });
-
-      if (uploadError) throw uploadError;
-
-      const { data: updatedUser, error: updateError } =
-        await supabase.auth.updateUser({
-          data: {
-            full_name: name.trim(),
-            phone: phone.trim(),
-            avatar_path: uploadedPath,
-          },
-        });
-
-      if (updateError) {
-        await supabase.storage.from("avatars").remove([uploadedPath]);
-        uploadedPath = "";
-        throw updateError;
-      }
-
-      const { error: staffProfileError } = await supabase.rpc(
-        "staff_update_own_profile",
-        {
-          p_display_name: name.trim() || profile.name,
-        },
-      );
-      if (staffProfileError) throw staffProfileError;
-
-      const { data: publicData } = supabase.storage
-        .from("avatars")
-        .getPublicUrl(uploadedPath);
-
-      const oldPath = profile.avatarPath;
-
-      setProfile({
-        ...profile,
-        name: updatedUser.user.user_metadata?.full_name ?? profile.name,
-        phone: updatedUser.user.user_metadata?.phone ?? profile.phone,
-        avatarPath: uploadedPath,
-        avatarUrl: publicData.publicUrl,
-      });
-
-      if (oldPath && oldPath.startsWith(`${profile.id}/`)) {
-        const { error: removeError } = await supabase.storage
-          .from("avatars")
-          .remove([oldPath]);
-
-        if (removeError) {
-          console.error("Foto lama belum terhapus:", removeError.message);
-        }
-      }
-
-      closeCropper();
-      setMessage("Foto profil berhasil diperbarui.");
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Gagal menyimpan foto profil.",
-      );
-    } finally {
-      setUploadingPhoto(false);
-    }
-  }
-
-  async function removePhoto() {
-    if (!supabase || !profile || !profile.avatarPath || uploadingPhoto) {
-      return;
-    }
-
-    clearMessages();
-    setUploadingPhoto(true);
-
-    try {
-      const oldPath = profile.avatarPath;
-
-      const { error: updateError } = await supabase.auth.updateUser({
-        data: {
-          full_name: name.trim(),
-          phone: phone.trim(),
-          avatar_path: null,
-        },
-      });
-
-      if (updateError) throw updateError;
-
-      setProfile({
-        ...profile,
-        avatarPath: "",
-        avatarUrl: "",
-      });
-
-      if (oldPath.startsWith(`${profile.id}/`)) {
-        const { error: removeError } = await supabase.storage
-          .from("avatars")
-          .remove([oldPath]);
-
-        if (removeError) {
-          console.error("Foto lama belum terhapus:", removeError.message);
-          setMessage(
-            "Foto profil dilepas dari akun, tetapi file lama belum terhapus.",
-          );
-          return;
-        }
-      }
-
-      setMessage("Foto profil berhasil dihapus.");
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Gagal menghapus foto.",
-      );
-    } finally {
-      setUploadingPhoto(false);
-    }
-  }
-
-  async function saveProfile(event: FormEvent<HTMLFormElement>) {
+  async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    clearMessages();
 
-    if (!supabase || !profile || savingProfile) return;
-
-    if (!name.trim()) {
-      setErrorMessage("Nama lengkap tidak boleh kosong.");
+    if (!supabase) {
+      setMessage("Supabase belum dikonfigurasi.");
       return;
     }
 
-    setSavingProfile(true);
+    setSubmitting(true);
+    setMessage("");
 
     try {
-      const { data, error } = await supabase.auth.updateUser({
-        data: {
-          full_name: name.trim(),
-          phone: phone.trim(),
-          avatar_path: profile.avatarPath || null,
-        },
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
       });
 
       if (error) throw error;
 
-      const { error: staffProfileError } = await supabase.rpc(
-        "staff_update_own_profile",
-        {
-          p_display_name: name.trim(),
-        },
-      );
-      if (staffProfileError) throw staffProfileError;
-
-      setProfile((current) =>
-        current
-          ? {
-              ...current,
-              name: data.user.user_metadata?.full_name ?? name.trim(),
-              phone: data.user.user_metadata?.phone ?? phone.trim(),
-            }
-          : current,
-      );
-
-      setMessage("Informasi profil berhasil diperbarui.");
+      await verifyStaff();
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Gagal menyimpan profil.",
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Login gagal. Periksa kembali akun.",
       );
     } finally {
-      setSavingProfile(false);
+      setSubmitting(false);
     }
   }
 
-  async function saveEmail(event: FormEvent<HTMLFormElement>) {
+  async function logout() {
+    if (!supabase) return;
+
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      setMessage(error.message);
+      return;
+    }
+
+    setLoggedIn(false);
+    setPassword("");
+    setOrders([]);
+    setPaymentProofs([]);
+
+    // Setelah logout, kembalikan pengguna ke halaman utama VANTA.
+    window.location.replace("/");
+  }
+
+  // ==========================================
+  // ITEM MANAGEMENT
+  // ==========================================
+
+  function addItem() {
+    if (!catalog.length) {
+      setMessage("Belum ada item aktif di katalog.");
+      return;
+    }
+
+    setItems((current) => [
+      ...current,
+      {
+        item_code: catalog[0].item_code,
+        quantity: 1,
+        notes: "",
+      },
+    ]);
+  }
+
+  function updateItem(
+    index: number,
+    field: keyof ItemInput,
+    value: string | number,
+  ) {
+    setItems((current) =>
+      current.map((item, i) =>
+        i === index ? { ...item, [field]: value } : item,
+      ),
+    );
+  }
+
+  function removeItem(index: number) {
+    setItems((current) => current.filter((_, i) => i !== index));
+  }
+
+  // ==========================================
+  // CALCULATIONS
+  // ==========================================
+
+  const selectedService = services.find(
+    (service) => service.service_code === serviceCode,
+  );
+
+  const laundrySubtotal =
+    Number(weight || 0) * Number(selectedService?.price_per_kg ?? 0);
+
+  const itemSubtotal = items.reduce((sum, item) => {
+    const product = catalog.find((entry) => entry.item_code === item.item_code);
+
+    return sum + Number(product?.price ?? 0) * item.quantity;
+  }, 0);
+
+  const estimatedTotal = laundrySubtotal + itemSubtotal;
+
+  const filteredOrders = useMemo(() => {
+    const query = search.toLowerCase();
+
+    return orders.filter((order) => {
+      const matchesSearch =
+        (order.ticket_code ?? "belum terbit").toLowerCase().includes(query) ||
+        (order.customer_name ?? "").toLowerCase().includes(query) ||
+        (order.customer_phone ?? "").includes(query);
+
+      const matchesStatus =
+        statusFilter === "Semua" || order.status === statusFilter;
+
+      return matchesSearch && matchesStatus;
+    });
+  }, [orders, search, statusFilter]);
+
+  const stats = {
+    total: orders.length,
+
+    received: orders.filter((order) => order.status === "Diterima").length,
+
+    processing: orders.filter((order) =>
+      [
+        "Diproses",
+        "Sedang Dicuci",
+        "Sedang Disetrika",
+        "Sedang Dilipat",
+      ].includes(order.status),
+    ).length,
+
+    completed: orders.filter((order) =>
+      ["Selesai", "Siap Diambil", "Diambil"].includes(order.status),
+    ).length,
+
+    unpaid: orders.filter((order) => order.payment_status === "Belum Bayar")
+      .length,
+  };
+
+  const pendingProofCount = paymentProofs.filter(
+    (proof) => proof.status === "pending",
+  ).length;
+
+  // ==========================================
+  // CREATE ORDER
+  // ==========================================
+
+  async function createOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    clearMessages();
 
-    if (!supabase || !profile || savingEmail) return;
+    const client = supabase;
 
-    const email = newEmail.trim().toLowerCase();
-
-    if (!email || !email.includes("@")) {
-      setErrorMessage("Masukkan alamat email yang valid.");
+    if (!client) {
+      setMessage(
+        "Konfigurasi Supabase belum tersedia. Periksa environment variables.",
+      );
       return;
     }
 
-    if (email === profile.email.toLowerCase()) {
-      setErrorMessage("Email baru sama dengan email saat ini.");
+    if (!customerName.trim() || !customerPhone.trim()) {
+      setMessage("Nama pelanggan dan nomor HP wajib diisi.");
       return;
     }
 
-    setSavingEmail(true);
+    if (
+      customerEmail.trim() &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim())
+    ) {
+      setMessage("Format email pelanggan belum benar.");
+      return;
+    }
+
+    if (!/^[0-9+()\-\s]{8,20}$/.test(customerPhone.trim())) {
+      setMessage("Format nomor HP belum benar.");
+      return;
+    }
+
+    const numericWeight = Number(weight);
+
+    if (!Number.isFinite(numericWeight) || numericWeight <= 0) {
+      setMessage("Berat cucian harus lebih dari 0 kg.");
+      return;
+    }
+
+    if (!serviceCode) {
+      setMessage("Pilih layanan laundry terlebih dahulu.");
+      return;
+    }
+
+    if (
+      items.some(
+        (item) =>
+          !item.item_code ||
+          !Number.isInteger(item.quantity) ||
+          item.quantity < 1,
+      )
+    ) {
+      setMessage("Periksa kembali jenis dan jumlah barang.");
+      return;
+    }
+
+    setSubmitting(true);
+    setMessage("");
 
     try {
-      const { error } = await supabase.auth.updateUser({ email });
+      const payload = items.map((item) => ({
+        item_code: item.item_code,
+        quantity: item.quantity,
+        notes: item.notes.trim() || null,
+      }));
+
+      const { data, error } = await client.rpc("create_laundry_order", {
+        p_customer_name: customerName.trim(),
+        p_customer_phone: customerPhone.trim(),
+        p_service_code: serviceCode,
+        p_weight_kg: numericWeight,
+        p_items: payload,
+        p_note: note.trim() || null,
+        p_customer_email: customerEmail.trim()
+          ? customerEmail.trim().toLowerCase()
+          : null,
+      });
+
+      if (error) throw error;
+
+      const result = Array.isArray(data) ? data[0] : data;
+
+      setCustomerName("");
+      setCustomerPhone("");
+      setCustomerEmail("");
+      setWeight("");
+      setNote("");
+      setItems([]);
+      setShowForm(false);
+
+      setMessage(
+        `Pesanan berhasil disimpan. Total ${money(
+          Number(result?.order_total ?? estimatedTotal),
+        )}. Menunggu pembayaran.`,
+      );
+
+      await loadDashboard();
+    } catch (error) {
+      console.error(error);
+
+      setMessage(
+        error instanceof Error
+          ? `Pesanan gagal disimpan: ${error.message}`
+          : "Pesanan gagal disimpan.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  // ==========================================
+  // UPDATE ORDER STATUS
+  // ==========================================
+
+  async function updateStatus(id: string, status: string) {
+    if (!supabase) return;
+
+    const order = orders.find((entry) => entry.id === id);
+
+    if (!order || order.payment_status !== "Lunas") {
+      setMessage("Status hanya dapat diperbarui setelah pembayaran lunas.");
+      return;
+    }
+
+    if (!STATUSES.includes(status)) {
+      setMessage("Status yang dipilih tidak didukung.");
+      return;
+    }
+
+    setSubmitting(true);
+
+    try {
+      const { error } = await supabase.rpc("staff_update_ticket_status", {
+        p_ticket_id: id,
+        p_status: status,
+      });
+
+      if (error) throw error;
+
+      setMessage("Status pesanan berhasil diperbarui.");
+
+      await loadDashboard();
+    } catch (error) {
+      console.error(error);
+
+      setMessage(
+        error instanceof Error
+          ? `Gagal memperbarui status: ${error.message}`
+          : "Gagal memperbarui status.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  // ==========================================
+  // CASH PAYMENT
+  // ==========================================
+
+  async function confirmCashPayment(id: string) {
+    if (!supabase) return;
+
+    const order = orders.find((entry) => entry.id === id);
+
+    if (!order) {
+      setMessage("Pesanan tidak ditemukan.");
+      return;
+    }
+
+    if (order.payment_status === "Lunas") {
+      setMessage("Pesanan ini sudah lunas.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Konfirmasi pembayaran tunai sebesar ${money(
+        Number(order.total_amount ?? 0),
+      )} dari ${order.customer_name ?? "pelanggan"}?`,
+    );
+
+    if (!confirmed) return;
+
+    setSubmitting(true);
+    setMessage("");
+
+    try {
+      const { error } = await supabase.rpc("staff_confirm_cash_payment", {
+        p_ticket_id: id,
+      });
 
       if (error) throw error;
 
       setMessage(
-        "Permintaan perubahan email dikirim. Periksa kotak masuk email untuk menyelesaikan konfirmasi. Email akun belum berubah sampai proses konfirmasi selesai.",
+        "Pembayaran tunai berhasil dikonfirmasi. Status pesanan sekarang Diterima.",
       );
+
+      await loadDashboard();
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Gagal mengubah email.",
+      console.error(error);
+
+      setMessage(
+        error instanceof Error
+          ? `Gagal mengonfirmasi pembayaran: ${error.message}`
+          : "Gagal mengonfirmasi pembayaran tunai.",
       );
     } finally {
-      setSavingEmail(false);
+      setSubmitting(false);
     }
   }
 
-  async function savePassword(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    clearMessages();
+  // ==========================================
+  // APPROVE TRANSFER PAYMENT
+  // ==========================================
 
-    if (!supabase || savingPassword) return;
+  async function approvePayment(proofId: string) {
+    if (!supabase) return;
 
-    if (newPassword.length < 8) {
-      setErrorMessage("Password baru minimal 8 karakter.");
-      return;
-    }
+    const confirmed = window.confirm(
+      "Apakah bukti transfer ini sudah benar dan pembayaran sudah masuk?",
+    );
 
-    if (newPassword !== confirmPassword) {
-      setErrorMessage("Konfirmasi password tidak sama.");
-      return;
-    }
+    if (!confirmed) return;
 
-    setSavingPassword(true);
+    setSubmitting(true);
+    setMessage("");
 
     try {
-      const { error } = await supabase.auth.updateUser({
-        password: newPassword,
+      const { error } = await supabase.rpc("staff_approve_payment_proof", {
+        p_proof_id: proofId,
       });
 
       if (error) throw error;
 
-      setNewPassword("");
-      setConfirmPassword("");
+      setMessage("Pembayaran berhasil disetujui. Tiket telah diproses.");
 
-      setMessage("Password berhasil diperbarui.");
+      await Promise.all([loadPaymentProofs(), loadDashboard()]);
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Gagal mengubah password.",
+      console.error(error);
+
+      setMessage(
+        error instanceof Error
+          ? `Gagal menyetujui pembayaran: ${error.message}`
+          : "Gagal menyetujui pembayaran.",
       );
     } finally {
-      setSavingPassword(false);
+      setSubmitting(false);
     }
   }
 
-  if (loading) {
-    return (
-      <main className="account-page">
-        <div className="account-settings-loading">
-          Memuat pengaturan akun...
-        </div>
-      </main>
-    );
+  // ==========================================
+  // REJECT TRANSFER PAYMENT
+  // ==========================================
+
+  async function rejectPayment(proofId: string) {
+    if (!supabase) return;
+
+    const reason = window.prompt("Masukkan alasan penolakan bukti transfer:");
+
+    if (reason === null) return;
+
+    if (!reason.trim()) {
+      setMessage("Alasan penolakan wajib diisi.");
+      return;
+    }
+
+    setSubmitting(true);
+    setMessage("");
+
+    try {
+      const { error } = await supabase.rpc("staff_reject_payment_proof", {
+        p_proof_id: proofId,
+        p_reason: reason.trim(),
+      });
+
+      if (error) throw error;
+
+      setMessage("Bukti transfer ditolak. Pelanggan dapat mengirim ulang.");
+
+      await loadPaymentProofs();
+    } catch (error) {
+      console.error(error);
+
+      setMessage(
+        error instanceof Error
+          ? `Gagal menolak pembayaran: ${error.message}`
+          : "Gagal menolak pembayaran.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
-  if (!profile) {
-    return (
-      <main className="account-page">
-        <div className="account-settings-loading">
-          <p>{errorMessage || "Informasi akun tidak tersedia."}</p>
-          <Link href="/staff">Kembali ke Dashboard</Link>
-        </div>
-      </main>
+  // ==========================================
+  // CANCEL ORDER
+  // ==========================================
+
+  async function cancelOrder(id: string) {
+    if (!supabase) return;
+
+    const order = orders.find((entry) => entry.id === id);
+
+    if (!order) return;
+
+    if (order.payment_status === "Lunas") {
+      setMessage(
+        "Pesanan lunas tidak dapat dibatalkan langsung. Selesaikan proses pengembalian dana terlebih dahulu.",
+      );
+      return;
+    }
+
+    const reason = window.prompt("Alasan pembatalan pesanan:");
+
+    if (reason === null) return;
+
+    if (!reason.trim()) {
+      setMessage("Alasan pembatalan wajib diisi.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Batalkan pesanan ${
+        order.ticket_code ?? order.id
+      }? Pesanan tidak dihapus permanen dan riwayatnya tetap tersimpan.`,
     );
+
+    if (!confirmed) return;
+
+    setSubmitting(true);
+    setMessage("");
+
+    try {
+      const { error } = await supabase.rpc("staff_cancel_ticket", {
+        p_ticket_id: id,
+        p_reason: reason.trim(),
+      });
+
+      if (error) throw error;
+
+      setMessage("Pesanan berhasil dibatalkan. Riwayat tetap tersimpan.");
+
+      await loadDashboard();
+    } catch (error) {
+      console.error(error);
+
+      setMessage(
+        error instanceof Error
+          ? `Gagal membatalkan pesanan: ${error.message}`
+          : "Gagal membatalkan pesanan.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
-  const cropImageSize = cropImageRef.current
-    ? {
-        width:
-          cropImageRef.current.naturalWidth *
-          Math.max(
-            CROP_SIZE / cropImageRef.current.naturalWidth,
-            CROP_SIZE / cropImageRef.current.naturalHeight,
-          ) *
-          cropZoom,
-        height:
-          cropImageRef.current.naturalHeight *
-          Math.max(
-            CROP_SIZE / cropImageRef.current.naturalWidth,
-            CROP_SIZE / cropImageRef.current.naturalHeight,
-          ) *
-          cropZoom,
-      }
-    : null;
+  // ==========================================
+  // DELETE ORDER (SOFT DELETE)
+  // ==========================================
 
-  return (
-    <main className="account-page">
-      <header className="account-header">
-        <Link href="/staff" className="account-brand">
-          <span className="account-brand-icon">V</span>
-          <span>
-            <strong>VANTA</strong>
-            <small>LAUNDRYUNAI</small>
-          </span>
-        </Link>
+  async function deleteOrder(id: string) {
+    if (!supabase) return;
 
-        <nav className="account-nav">
-          <Link href="/staff" className="account-nav-link">
-            Dashboard
+    const order = orders.find((entry) => entry.id === id);
+
+    if (!order) {
+      setMessage("Pesanan tidak ditemukan.");
+      return;
+    }
+
+    const reason = window.prompt(
+      `Masukkan alasan menghapus pesanan ${order.ticket_code ?? order.id}:`,
+    );
+
+    if (reason === null) return;
+
+    if (!reason.trim()) {
+      setMessage("Alasan penghapusan wajib diisi.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `PERINGATAN!\n\nPesanan ${
+        order.ticket_code ?? order.id
+      } akan disembunyikan dari daftar aktif.\n\n` +
+        `Status pembayaran: ${order.payment_status}\n` +
+        `Total: ${money(Number(order.total_amount ?? 0))}\n\n` +
+        `Riwayat transaksi dan bukti pembayaran tetap tersimpan.\n\n` +
+        `Apakah kamu yakin ingin melanjutkan?`,
+    );
+
+    if (!confirmed) return;
+
+    setSubmitting(true);
+    setMessage("");
+
+    try {
+      const { error } = await supabase.rpc("staff_delete_ticket", {
+        p_ticket_id: id,
+        p_reason: reason.trim(),
+      });
+
+      if (error) throw error;
+
+      setMessage(
+        "Pesanan berhasil dihapus dari daftar aktif. Riwayat transaksi tetap tersimpan.",
+      );
+
+      await loadDashboard();
+    } catch (error) {
+      console.error("Gagal menghapus pesanan:", error);
+
+      setMessage(
+        error instanceof Error
+          ? `Gagal menghapus pesanan: ${error.message}`
+          : "Gagal menghapus pesanan.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  // ==========================================
+  // LOGIN PAGE
+  // ==========================================
+
+  if (!loggedIn) {
+    return (
+      <main className="shell">
+        <header className="topbar">
+          <Link className="logo" href="/">
+            VANTA
           </Link>
-          <Link href="/staff" className="account-nav-link">
-            Scan Tiket
-          </Link>
-          <Link href="/staff" className="account-nav-link">
-            Notifikasi
-          </Link>
-          <Link href="/staff/settings" className="account-nav-link">
-            Pengaturan
-          </Link>
-        </nav>
-      </header>
 
-      <div className="account-settings-layout">
-        <div className="account-settings-heading">
-          <span className="account-eyebrow">PENGATURAN STAFF</span>
-          <h1>Pengaturan Akun</h1>
-          <p>Kelola informasi pribadi dan keamanan akun VANTA Anda.</p>
-          <Link href="/staff" className="account-settings-back">
-            ← Kembali ke Dashboard
-          </Link>
-        </div>
+          <Link href="/">Halaman mahasiswa</Link>
+        </header>
 
-        {message && (
-          <div className="account-settings-message success" role="status">
-            {message}
-          </div>
-        )}
+        <section className="staff-login-layout">
+          <div className="staff-login-intro">
+            <span className="section-eyebrow">VANTA MANAGEMENT</span>
 
-        {errorMessage && (
-          <div className="account-settings-message error" role="alert">
-            {errorMessage}
-          </div>
-        )}
+            <h1>Kelola layanan laundry dengan lebih teratur.</h1>
 
-        <section className="account-settings-card">
-          <div className="account-settings-card-heading">
-            <div>
-              <h2>Foto Profil</h2>
-              <p>Atur posisi dan ukuran foto profil Anda.</p>
+            <p>
+              Dashboard operasional LaundryUNAI untuk mengelola pelanggan,
+              pesanan, pembayaran, dan proses laundry.
+            </p>
+
+            <div className="staff-login-features">
+              <div>✓ Manajemen pesanan</div>
+              <div>✓ Pemantauan pembayaran</div>
+              <div>✓ Status pengerjaan laundry</div>
             </div>
           </div>
 
-          <div className="account-photo-area">
-            {profile.avatarUrl ? (
-              <img
-                src={profile.avatarUrl}
-                alt="Foto profil Staff"
-                className="account-settings-photo"
+          <form className="staff-login-card" onSubmit={handleLogin}>
+            <div className="staff-login-icon">V</div>
+
+            <span className="section-eyebrow">STAFF ACCESS</span>
+
+            <h2>Masuk ke dashboard</h2>
+
+            <p className="muted">Login petugas VANTA.</p>
+
+            <label>Email</label>
+
+            <input
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="nama@email.com"
+              autoComplete="username"
+              required
+            />
+
+            <label>Password</label>
+
+            <input
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="Masukkan password"
+              autoComplete="current-password"
+              required
+            />
+
+            {message && <p className="warning">{message}</p>}
+
+            <button
+              className="primary wide"
+              type="submit"
+              disabled={submitting}
+            >
+              {submitting ? "Memeriksa akun..." : "Masuk ke dashboard"}
+            </button>
+
+            <p className="tiny">
+              Akses hanya untuk akun yang terdaftar pada staff_profiles.
+            </p>
+          </form>
+        </section>
+      </main>
+    );
+  }
+
+  // ==========================================
+  // STAFF DASHBOARD
+  // ==========================================
+
+  return (
+    <main className="shell staff-app">
+      <aside className="staff-sidebar">
+        <Link className="logo" href="/staff">
+          VANTA
+        </Link>
+
+        <span className="sidebar-caption">LAUNDRY MANAGEMENT</span>
+
+        <div className="sidebar-group">
+          <span className="sidebar-label">MENU UTAMA</span>
+
+          <a className="sidebar-link active" href="#dashboard">
+            ▦ Dashboard
+          </a>
+
+          <a className="sidebar-link" href="#pesanan">
+            ▤ Daftar pesanan
+          </a>
+
+          <a className="sidebar-link" href="#buat-pesanan">
+            ＋ Buat pesanan
+          </a>
+
+          <a className="sidebar-link" href="#pelanggan">
+            ♙ Data pelanggan
+          </a>
+
+          <a className="sidebar-link" href="#verifikasi-pembayaran">
+            ◈ Verifikasi Pembayaran
+            {pendingProofCount > 0 && (
+              <span className="order-count">{pendingProofCount}</span>
+            )}
+          </a>
+
+          <Link className="sidebar-link" href="/staff/settings">
+            ⚙ Pengaturan Akun
+          </Link>
+        </div>
+
+        <div className="sidebar-bottom">
+          <div className="sidebar-user">
+            <div className="user-avatar">P</div>
+
+            <div>
+              <b>{staffName}</b>
+              <small>{staffRole.toUpperCase()}</small>
+              <small>{email}</small>
+            </div>
+          </div>
+
+          <button className="sidebar-logout" onClick={logout} type="button">
+            Keluar dari akun
+          </button>
+        </div>
+      </aside>
+
+      <div className="staff-main">
+        <header className="staff-topbar">
+          <div>
+            <span className="section-eyebrow">LAUNDRYUNAI / OPERASIONAL</span>
+
+            <h1>Dashboard</h1>
+          </div>
+
+          <div className="staff-top-actions">
+            <span className="connection-status">
+              <i /> Terhubung ke Supabase
+            </span>
+
+            <button
+              className="secondary"
+              type="button"
+              onClick={() => {
+                void loadDashboard();
+                void loadPaymentProofs();
+              }}
+              disabled={loading || proofLoading}
+            >
+              ↻ Perbarui
+            </button>
+          </div>
+        </header>
+
+        <section id="dashboard" className="staff-content">
+          {/* RINGKASAN DASHBOARD */}
+
+          <div className="welcome-row">
+            <div>
+              <h2>Selamat bekerja!</h2>
+              <p>Berikut ringkasan aktivitas laundry saat ini.</p>
+            </div>
+
+            <button
+              className="primary"
+              type="button"
+              onClick={() => {
+                setShowForm(true);
+
+                document.getElementById("buat-pesanan")?.scrollIntoView({
+                  behavior: "smooth",
+                });
+              }}
+            >
+              + Buat pesanan
+            </button>
+          </div>
+
+          <div className="staff-stats">
+            {[
+              ["Total pesanan", stats.total, "Pesanan tercatat"],
+              ["Baru diterima", stats.received, "Menunggu pengerjaan"],
+              ["Sedang diproses", stats.processing, "Dalam pengerjaan"],
+              ["Selesai / diambil", stats.completed, "Pesanan selesai"],
+              ["Menunggu pembayaran", stats.unpaid, "Belum lunas"],
+            ].map(([label, value, description]) => (
+              <article className="staff-stat-card" key={String(label)}>
+                <span>{label}</span>
+                <strong>{value}</strong>
+                <small>{description}</small>
+              </article>
+            ))}
+          </div>
+
+          {message && (
+            <div className="staff-message">
+              <span>{message}</span>
+
+              <button type="button" onClick={() => setMessage("")}>
+                ×
+              </button>
+            </div>
+          )}
+
+          {/* FORM PEMBUATAN PESANAN */}
+
+          <section id="buat-pesanan" className="staff-section-card">
+            <div className="staff-section-heading">
+              <div>
+                <span className="section-eyebrow">ORDER MANAGEMENT</span>
+
+                <h2>Buat pesanan laundry</h2>
+
+                <p>Data pesanan akan disimpan ke Supabase.</p>
+              </div>
+
+              <button
+                className="secondary"
+                type="button"
+                onClick={() => setShowForm(!showForm)}
+              >
+                {showForm ? "Tutup formulir" : "Buka formulir"}
+              </button>
+            </div>
+
+            {showForm && (
+              <form className="order-form" onSubmit={createOrder}>
+                <div className="form-section-title">
+                  <span>01</span>
+
+                  <div>
+                    <b>Informasi pelanggan</b>
+                    <small>Data identitas pelanggan laundry.</small>
+                  </div>
+                </div>
+
+                <div className="form-grid">
+                  <div className="form-field">
+                    <label>Nama pelanggan</label>
+
+                    <input
+                      value={customerName}
+                      onChange={(event) => setCustomerName(event.target.value)}
+                      maxLength={120}
+                      required
+                    />
+                  </div>
+
+                  <div className="form-field">
+                    <label>Nomor HP</label>
+
+                    <input
+                      type="tel"
+                      value={customerPhone}
+                      onChange={(event) => setCustomerPhone(event.target.value)}
+                      maxLength={20}
+                      required
+                    />
+                  </div>
+
+                  <div className="form-field">
+                    <label>Email akun pelanggan (opsional)</label>
+
+                    <input
+                      type="email"
+                      value={customerEmail}
+                      onChange={(event) => setCustomerEmail(event.target.value)}
+                      placeholder="Kosongkan jika pelanggan belum memiliki akun"
+                      maxLength={254}
+                      autoComplete="off"
+                    />
+
+                    <small>
+                      Jika email terdaftar di VANTA, pesanan akan terhubung
+                      dengan akun pelanggan. Jika tidak, pesanan dibuat sebagai
+                      pelanggan tamu.
+                    </small>
+                  </div>
+                </div>
+
+                <div className="form-section-title">
+                  <span>02</span>
+
+                  <div>
+                    <b>Informasi cucian</b>
+                    <small>Pilih layanan dan masukkan berat cucian.</small>
+                  </div>
+                </div>
+
+                <div className="form-grid">
+                  <div className="form-field">
+                    <label>Berat cucian (kg)</label>
+
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={weight}
+                      onChange={(event) => setWeight(event.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="form-field">
+                    <label>Jenis layanan</label>
+
+                    <select
+                      value={serviceCode}
+                      onChange={(event) => setServiceCode(event.target.value)}
+                      required
+                    >
+                      {services.map((service) => (
+                        <option
+                          key={service.service_code}
+                          value={service.service_code}
+                        >
+                          {service.service_name} — {money(service.price_per_kg)}
+                          /kg
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="form-section-title">
+                  <span>03</span>
+
+                  <div>
+                    <b>Barang tambahan</b>
+                    <small>
+                      Semua barang tambahan dihitung per buah (pcs).
+                    </small>
+                  </div>
+                </div>
+
+                <div className="item-list">
+                  {items.map((item, index) => {
+                    const product = catalog.find(
+                      (entry) => entry.item_code === item.item_code,
+                    );
+
+                    return (
+                      <div
+                        className="item-entry"
+                        key={`${item.item_code}-${index}`}
+                      >
+                        <div className="item-entry-heading">
+                          <b>Barang {index + 1}</b>
+
+                          <button
+                            type="button"
+                            className="remove-item"
+                            onClick={() => removeItem(index)}
+                          >
+                            Hapus
+                          </button>
+                        </div>
+
+                        <div className="form-grid item-grid">
+                          <div className="form-field">
+                            <label>Jenis barang</label>
+
+                            <select
+                              value={item.item_code}
+                              onChange={(event) =>
+                                updateItem(
+                                  index,
+                                  "item_code",
+                                  event.target.value,
+                                )
+                              }
+                            >
+                              {catalog.map((entry) => (
+                                <option
+                                  key={entry.item_code}
+                                  value={entry.item_code}
+                                >
+                                  {entry.item_name}
+                                  {entry.variant ? ` - ${entry.variant}` : ""}
+                                  {" — "}
+                                  {money(entry.price)}/pcs
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="form-field">
+                            <label>Jumlah (pcs)</label>
+
+                            <input
+                              type="number"
+                              min="1"
+                              step="1"
+                              value={item.quantity}
+                              onChange={(event) =>
+                                updateItem(
+                                  index,
+                                  "quantity",
+                                  Number(event.target.value),
+                                )
+                              }
+                            />
+                          </div>
+
+                          <div className="form-field">
+                            <label>Catatan</label>
+
+                            <input
+                              value={item.notes}
+                              onChange={(event) =>
+                                updateItem(index, "notes", event.target.value)
+                              }
+                              maxLength={160}
+                              placeholder="Opsional"
+                            />
+                          </div>
+                        </div>
+
+                        <small>
+                          {product
+                            ? `${money(product.price)} × ${
+                                item.quantity
+                              } = ${money(product.price * item.quantity)}`
+                            : "Harga tidak tersedia"}
+                        </small>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  className="add-item-button"
+                  onClick={addItem}
+                >
+                  + Tambah jenis barang
+                </button>
+
+                <div className="form-section-title">
+                  <span>04</span>
+
+                  <div>
+                    <b>Catatan pesanan</b>
+                    <small>Informasi tambahan untuk petugas.</small>
+                  </div>
+                </div>
+
+                <div className="form-field">
+                  <label>Catatan</label>
+
+                  <input
+                    value={note}
+                    onChange={(event) => setNote(event.target.value)}
+                    maxLength={160}
+                    placeholder="Catatan tambahan (opsional)"
+                  />
+                </div>
+
+                <div className="order-summary">
+                  <div>
+                    <span>Berat cucian</span>
+                    <b>{weight || "0"} kg</b>
+                  </div>
+
+                  <div>
+                    <span>Subtotal layanan</span>
+                    <b>{money(laundrySubtotal)}</b>
+                  </div>
+
+                  <div>
+                    <span>Subtotal barang tambahan</span>
+                    <b>{money(itemSubtotal)}</b>
+                  </div>
+
+                  <div className="summary-total">
+                    <span>Estimasi total</span>
+                    <strong>{money(estimatedTotal)}</strong>
+                  </div>
+                </div>
+
+                <p className="warning">
+                  Pesanan akan menunggu pembayaran. Kode tiket baru diterbitkan
+                  setelah pembayaran berhasil diverifikasi.
+                </p>
+
+                <div className="form-submit-row">
+                  <p className="tiny">
+                    Periksa kembali data sebelum membuat pesanan.
+                  </p>
+
+                  <button
+                    className="primary"
+                    type="submit"
+                    disabled={submitting || !services.length}
+                  >
+                    {submitting ? "Menyimpan..." : "Buat pesanan →"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </section>
+
+          {/* DAFTAR PESANAN */}
+
+          <section id="pesanan" className="staff-section-card">
+            <div className="staff-section-heading">
+              <div>
+                <span className="section-eyebrow">ORDER OVERVIEW</span>
+
+                <h2>Daftar pesanan</h2>
+
+                <p>Data langsung dari database VANTA.</p>
+              </div>
+
+              <span className="order-count">
+                {filteredOrders.length} pesanan
+              </span>
+            </div>
+
+            <div className="order-toolbar">
+              <input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Cari ID, nama, atau nomor HP..."
               />
+
+              <select
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+              >
+                <option value="Semua">Semua status</option>
+
+                {[
+                  "Menunggu Pembayaran",
+                  "Diterima",
+                  "Diproses",
+                  "Sedang Dicuci",
+                  "Sedang Disetrika",
+                  "Sedang Dilipat",
+                  "Selesai",
+                  "Siap Diambil",
+                  "Diambil",
+                  "Dibatalkan",
+                ].map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {loading ? (
+              <p className="muted">Memuat data pesanan...</p>
+            ) : filteredOrders.length === 0 ? (
+              <div className="empty-orders">
+                <div>▤</div>
+                <b>Belum ada pesanan</b>
+                <p>Pesanan dari database akan muncul di bagian ini.</p>
+              </div>
             ) : (
-              <div className="account-settings-photo-placeholder">
-                {profile.name.charAt(0).toUpperCase()}
+              <div className="orders-table-wrap">
+                <table className="orders-table">
+                  <thead>
+                    <tr>
+                      <th>PELANGGAN / TIKET</th>
+                      <th>BERAT</th>
+                      <th>TOTAL</th>
+                      <th>STATUS CUCIAN</th>
+                      <th>PEMBAYARAN</th>
+                      <th>AKSI</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {filteredOrders.map((order) => (
+                      <tr key={order.id}>
+                        <td>
+                          <b>{order.customer_name ?? "Pelanggan"}</b>
+
+                          <small>
+                            {order.ticket_code ?? "Tiket belum diterbitkan"}
+                          </small>
+
+                          <small>{order.customer_phone}</small>
+
+                          <small>{dateFormat(order.created_at)}</small>
+                        </td>
+
+                        <td>{order.weight_kg ?? 0} kg</td>
+
+                        <td>
+                          {order.total_amount == null
+                            ? "Belum dihitung"
+                            : money(Number(order.total_amount))}
+                        </td>
+
+                        <td>
+                          <select
+                            className="status-select"
+                            value={order.status}
+                            disabled={
+                              submitting ||
+                              order.payment_status !== "Lunas" ||
+                              !STATUSES.includes(order.status)
+                            }
+                            onChange={(event) =>
+                              void updateStatus(order.id, event.target.value)
+                            }
+                          >
+                            {STATUSES.map((status) => (
+                              <option key={status} value={status}>
+                                {status}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+
+                        <td>
+                          <div
+                            style={{
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "8px",
+                            }}
+                          >
+                            <span
+                              className={`payment-pill ${
+                                order.payment_status === "Lunas"
+                                  ? "paid"
+                                  : "unpaid"
+                              }`}
+                            >
+                              {order.payment_status}
+                            </span>
+
+                            {order.payment_status !== "Lunas" && (
+                              <button
+                                type="button"
+                                className="primary"
+                                disabled={submitting}
+                                onClick={() =>
+                                  void confirmCashPayment(order.id)
+                                }
+                              >
+                                {submitting ? "Memproses..." : "Bayar Tunai"}
+                              </button>
+                            )}
+
+                            {order.payment_status === "Lunas" && (
+                              <small>Pembayaran: Tunai / Lunas</small>
+                            )}
+                          </div>
+                        </td>
+
+                        <td>
+                          <div
+                            style={{
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "8px",
+                              alignItems: "flex-start",
+                            }}
+                          >
+                            {order.status !== "Dibatalkan" ? (
+                              <button
+                                type="button"
+                                className="remove-item"
+                                disabled={submitting}
+                                onClick={() => void cancelOrder(order.id)}
+                              >
+                                Batalkan
+                              </button>
+                            ) : (
+                              <span className="payment-pill unpaid">
+                                Dibatalkan
+                              </span>
+                            )}
+
+                            <button
+                              type="button"
+                              className="remove-item"
+                              disabled={submitting}
+                              onClick={() => void deleteOrder(order.id)}
+                              style={{
+                                color: "#dc2626",
+                                fontWeight: 700,
+                              }}
+                            >
+                              Hapus
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {/* VERIFIKASI PEMBAYARAN */}
+
+          <section id="verifikasi-pembayaran" className="staff-section-card">
+            <div className="staff-section-heading">
+              <div>
+                <span className="section-eyebrow">PAYMENT MANAGEMENT</span>
+
+                <h2>Verifikasi pembayaran</h2>
+
+                <p>Periksa bukti transfer sebelum melunasi pesanan.</p>
+              </div>
+
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => void loadPaymentProofs()}
+                disabled={proofLoading}
+              >
+                {proofLoading ? "Memuat..." : "↻ Perbarui"}
+              </button>
+            </div>
+
+            <div className="order-count">
+              {pendingProofCount} bukti menunggu pemeriksaan
+            </div>
+
+            {proofLoading ? (
+              <p className="muted">Memuat bukti pembayaran...</p>
+            ) : paymentProofs.length === 0 ? (
+              <div className="empty-orders">
+                <b>Belum ada bukti pembayaran</b>
+                <p>Bukti transfer pelanggan akan muncul di sini.</p>
+              </div>
+            ) : (
+              <div className="orders-table-wrap">
+                <table className="orders-table">
+                  <thead>
+                    <tr>
+                      <th>PELANGGAN / TIKET</th>
+                      <th>METODE</th>
+                      <th>JUMLAH</th>
+                      <th>BUKTI TRANSFER</th>
+                      <th>STATUS</th>
+                      <th>AKSI</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {paymentProofs.map((proof) => (
+                      <tr key={proof.id}>
+                        <td>
+                          <b>{proof.customer_name ?? "Pelanggan"}</b>
+
+                          <small>
+                            {proof.ticket_code ?? "Tiket belum diterbitkan"}
+                          </small>
+
+                          <small>{dateFormat(proof.submitted_at)}</small>
+                        </td>
+
+                        <td>
+                          <b>{proof.method_type ?? "-"}</b>
+
+                          <small>{proof.destination_name ?? "-"}</small>
+
+                          <small>{proof.destination_number ?? "-"}</small>
+
+                          {proof.destination_bank && (
+                            <small>{proof.destination_bank}</small>
+                          )}
+                        </td>
+
+                        <td>{money(proof.total_amount ?? 0)}</td>
+
+                        <td>
+                          {proof.image_url ? (
+                            <a
+                              href={proof.image_url}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              <img
+                                src={proof.image_url}
+                                alt="Bukti transfer pelanggan"
+                                style={{
+                                  width: 110,
+                                  height: 110,
+                                  objectFit: "cover",
+                                  borderRadius: 10,
+                                }}
+                              />
+
+                              <small>Lihat gambar</small>
+                            </a>
+                          ) : (
+                            <small>Gambar tidak tersedia</small>
+                          )}
+                        </td>
+
+                        <td>
+                          <span
+                            className={`payment-pill ${
+                              proof.status === "approved" ? "paid" : "unpaid"
+                            }`}
+                          >
+                            {proof.status === "pending"
+                              ? "Menunggu"
+                              : proof.status === "approved"
+                                ? "Disetujui"
+                                : "Ditolak"}
+                          </span>
+
+                          {proof.rejection_reason && (
+                            <small>Alasan: {proof.rejection_reason}</small>
+                          )}
+                        </td>
+
+                        <td>
+                          {proof.status === "pending" ? (
+                            <div
+                              style={{
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: 8,
+                              }}
+                            >
+                              <button
+                                type="button"
+                                className="primary"
+                                disabled={submitting}
+                                onClick={() => void approvePayment(proof.id)}
+                              >
+                                Setujui
+                              </button>
+
+                              <button
+                                type="button"
+                                className="remove-item"
+                                disabled={submitting}
+                                onClick={() => void rejectPayment(proof.id)}
+                              >
+                                Tolak
+                              </button>
+                            </div>
+                          ) : (
+                            <small>Pemeriksaan selesai</small>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {/* DATA PELANGGAN */}
+
+          <section id="pelanggan" className="staff-section-card">
+            <div className="staff-section-heading">
+              <div>
+                <span className="section-eyebrow">CUSTOMER MANAGEMENT</span>
+
+                <h2>Data pelanggan</h2>
+
+                <p>Daftar akun pelanggan yang terdaftar di VANTA.</p>
+              </div>
+
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => void loadCustomers()}
+                disabled={customerLoading}
+              >
+                {customerLoading ? "Memuat..." : "↻ Perbarui"}
+              </button>
+            </div>
+
+            <div className="order-count">
+              {customers.length} pelanggan terdaftar
+            </div>
+
+            {customerLoading ? (
+              <p className="muted">Mengambil data pelanggan...</p>
+            ) : customers.length === 0 ? (
+              <div className="empty-orders">
+                <b>Belum ada pelanggan terdaftar</b>
+
+                <p>Data pelanggan akan muncul setelah akun terdaftar.</p>
+              </div>
+            ) : (
+              <div className="orders-table-wrap">
+                <table className="orders-table">
+                  <thead>
+                    <tr>
+                      <th>NAMA PELANGGAN</th>
+                      <th>EMAIL</th>
+                      <th>TANGGAL PENDAFTARAN</th>
+                      <th>AKSES</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {customers.map((customer) => (
+                      <tr key={customer.user_id}>
+                        <td>
+                          <b>{customer.display_name}</b>
+                        </td>
+
+                        <td>{customer.email}</td>
+
+                        <td>{dateFormat(customer.registered_at)}</td>
+
+                        <td>
+                          <span className="payment-pill paid">Terdaftar</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
 
-            <div className="account-photo-actions">
-              <strong>{profile.name}</strong>
-              <span>JPG, PNG, atau WebP · Maksimal 4 MB</span>
+            <p className="tiny">
+              Staff hanya dapat melihat data pelanggan. Perubahan akun pelanggan
+              hanya dapat dilakukan oleh Admin.
+            </p>
+          </section>
 
-              <div className="account-settings-buttons">
-                <button
-                  type="button"
-                  className="account-settings-primary"
-                  onClick={() => fileInput.current?.click()}
-                  disabled={uploadingPhoto}
-                >
-                  Pilih Foto
-                </button>
-
-                {profile.avatarPath && (
-                  <button
-                    type="button"
-                    className="account-settings-secondary"
-                    onClick={removePhoto}
-                    disabled={uploadingPhoto}
-                  >
-                    Hapus Foto
-                  </button>
-                )}
-              </div>
-
-              <input
-                ref={fileInput}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                onChange={handleSelectPhoto}
-                hidden
-              />
-            </div>
-          </div>
+          <footer className="staff-footer">
+            VANTA · LaundryUNAI
+            <span>Panel operasional petugas · Data Supabase</span>
+          </footer>
         </section>
-
-        <section className="account-settings-card">
-          <div className="account-settings-card-heading">
-            <div>
-              <h2>Informasi Pribadi</h2>
-              <p>Perbarui nama lengkap dan nomor telepon Anda.</p>
-            </div>
-          </div>
-
-          <form className="account-settings-form" onSubmit={saveProfile}>
-            <div className="account-settings-field">
-              <label htmlFor="profile-name">Nama lengkap</label>
-              <input
-                id="profile-name"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                maxLength={100}
-                required
-              />
-            </div>
-
-            <div className="account-settings-field">
-              <label htmlFor="profile-phone">Nomor telepon</label>
-              <input
-                id="profile-phone"
-                type="tel"
-                value={phone}
-                onChange={(event) => setPhone(event.target.value)}
-                maxLength={25}
-                placeholder="Masukkan nomor telepon"
-              />
-            </div>
-
-            <button
-              className="account-settings-primary"
-              type="submit"
-              disabled={savingProfile}
-            >
-              {savingProfile ? "Menyimpan..." : "Simpan Informasi"}
-            </button>
-          </form>
-        </section>
-
-        <section className="account-settings-card">
-          <div className="account-settings-card-heading">
-            <div>
-              <h2>Alamat Email</h2>
-              <p>
-                Email baru memerlukan konfirmasi sebelum menjadi email akun.
-              </p>
-            </div>
-          </div>
-
-          <form className="account-settings-form" onSubmit={saveEmail}>
-            <div className="account-settings-field">
-              <label htmlFor="current-email">Email saat ini</label>
-              <input
-                id="current-email"
-                type="email"
-                value={profile.email}
-                readOnly
-              />
-            </div>
-
-            <div className="account-settings-field">
-              <label htmlFor="new-email">Email baru</label>
-              <input
-                id="new-email"
-                type="email"
-                value={newEmail}
-                onChange={(event) => setNewEmail(event.target.value)}
-                required
-              />
-            </div>
-
-            <button
-              className="account-settings-primary"
-              type="submit"
-              disabled={savingEmail}
-            >
-              {savingEmail ? "Mengirim permintaan..." : "Ubah Email"}
-            </button>
-          </form>
-        </section>
-
-        <section className="account-settings-card">
-          <div className="account-settings-card-heading">
-            <div>
-              <h2>Keamanan Password</h2>
-              <p>Gunakan password baru yang kuat dan tidak mudah ditebak.</p>
-            </div>
-          </div>
-
-          <form className="account-settings-form" onSubmit={savePassword}>
-            <div className="account-settings-field">
-              <label htmlFor="new-password">Password baru</label>
-              <input
-                id="new-password"
-                type="password"
-                value={newPassword}
-                onChange={(event) => setNewPassword(event.target.value)}
-                minLength={8}
-                autoComplete="new-password"
-                required
-              />
-            </div>
-
-            <div className="account-settings-field">
-              <label htmlFor="confirm-password">Konfirmasi password baru</label>
-              <input
-                id="confirm-password"
-                type="password"
-                value={confirmPassword}
-                onChange={(event) => setConfirmPassword(event.target.value)}
-                minLength={8}
-                autoComplete="new-password"
-                required
-              />
-            </div>
-
-            <button
-              className="account-settings-primary"
-              type="submit"
-              disabled={savingPassword}
-            >
-              {savingPassword ? "Memperbarui..." : "Perbarui Password"}
-            </button>
-          </form>
-        </section>
-
-        <footer className="account-settings-footer">
-          VANTA LaundryUNAI · Pengaturan Akun Staff
-        </footer>
       </div>
-
-      {/* MODAL PENYESUAIAN FOTO */}
-      {cropUrl && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="crop-title"
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 9999,
-            background: "rgba(15, 23, 42, 0.72)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: 16,
-            overflowY: "auto",
-          }}
-        >
-          <div
-            style={{
-              background: "#ffffff",
-              width: "100%",
-              maxWidth: 430,
-              borderRadius: 18,
-              padding: 22,
-              color: "#17212b",
-              boxShadow: "0 20px 60px rgba(0,0,0,0.25)",
-              margin: "auto",
-            }}
-          >
-            <h2
-              id="crop-title"
-              style={{
-                fontSize: 20,
-                fontWeight: 700,
-                margin: "0 0 6px",
-              }}
-            >
-              Sesuaikan Foto Profil
-            </h2>
-
-            <p
-              style={{
-                fontSize: 13,
-                color: "#64748b",
-                margin: "0 0 18px",
-              }}
-            >
-              Geser foto untuk mengatur posisi. Gunakan slider untuk mengatur
-              ukuran.
-            </p>
-
-            <div
-              onPointerDown={handlePointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUp}
-              onPointerCancel={handlePointerUp}
-              style={{
-                width: CROP_SIZE,
-                height: CROP_SIZE,
-                maxWidth: "100%",
-                margin: "0 auto",
-                position: "relative",
-                overflow: "hidden",
-                borderRadius: 12,
-                background: "#e2e8f0",
-                cursor: cropImageLoaded ? "grab" : "wait",
-                touchAction: "none",
-                border: "2px solid #0d9292",
-              }}
-            >
-              <img
-                ref={cropImageRef}
-                src={cropUrl}
-                alt="Pratinjau foto yang akan dipotong"
-                onLoad={() => setCropImageLoaded(true)}
-                draggable={false}
-                style={{
-                  position: "absolute",
-                  left: "50%",
-                  top: "50%",
-                  width: cropImageSize?.width ?? "auto",
-                  height: cropImageSize?.height ?? "auto",
-                  maxWidth: "none",
-                  maxHeight: "none",
-                  transform: `translate(calc(-50% + ${cropPosition.x}px), calc(-50% + ${cropPosition.y}px))`,
-                  userSelect: "none",
-                  pointerEvents: "none",
-                }}
-              />
-
-              <div
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  border: "2px solid rgba(255,255,255,0.9)",
-                  boxShadow: "0 0 0 999px rgba(15,23,42,0.12)",
-                  pointerEvents: "none",
-                }}
-              />
-            </div>
-
-            <div style={{ marginTop: 22 }}>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  marginBottom: 10,
-                }}
-              >
-                <label
-                  htmlFor="photo-zoom"
-                  style={{ fontSize: 14, fontWeight: 600 }}
-                >
-                  Perbesar / Perkecil
-                </label>
-
-                <span
-                  style={{
-                    fontSize: 13,
-                    color: "#0d9292",
-                    fontWeight: 700,
-                  }}
-                >
-                  {Math.round(cropZoom * 100)}%
-                </span>
-              </div>
-
-              <input
-                id="photo-zoom"
-                type="range"
-                min="1"
-                max="3"
-                step="0.05"
-                value={cropZoom}
-                onChange={(event) =>
-                  handleZoomChange(Number(event.target.value))
-                }
-                disabled={!cropImageLoaded || uploadingPhoto}
-                style={{
-                  width: "100%",
-                  accentColor: "#0d9292",
-                  cursor: "pointer",
-                }}
-              />
-
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  fontSize: 11,
-                  color: "#64748b",
-                  marginTop: 5,
-                }}
-              >
-                <span>Ukuran normal</span>
-                <span>Perbesar 3x</span>
-              </div>
-            </div>
-
-            <p
-              style={{
-                fontSize: 12,
-                color: "#64748b",
-                textAlign: "center",
-                margin: "16px 0",
-              }}
-            >
-              Pratinjau berbentuk kotak. Foto akan disimpan dalam format WebP.
-            </p>
-
-            <div
-              style={{
-                display: "flex",
-                gap: 10,
-                justifyContent: "flex-end",
-              }}
-            >
-              <button
-                type="button"
-                onClick={closeCropper}
-                disabled={uploadingPhoto}
-                style={{
-                  border: "1px solid #cbd5e1",
-                  background: "#ffffff",
-                  color: "#334155",
-                  padding: "11px 16px",
-                  borderRadius: 9,
-                  fontWeight: 600,
-                  cursor: "pointer",
-                }}
-              >
-                Batal
-              </button>
-
-              <button
-                type="button"
-                onClick={confirmCrop}
-                disabled={!cropImageLoaded || uploadingPhoto}
-                style={{
-                  border: "none",
-                  background: "#0d9292",
-                  color: "#ffffff",
-                  padding: "11px 18px",
-                  borderRadius: 9,
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  opacity: !cropImageLoaded || uploadingPhoto ? 0.6 : 1,
-                }}
-              >
-                {uploadingPhoto ? "Menyimpan..." : "Simpan Foto"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </main>
   );
 }

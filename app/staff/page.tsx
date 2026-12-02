@@ -93,7 +93,6 @@ export default function Staff() {
   const [loggedIn, setLoggedIn] = useState(false);
 
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
 
   const [orders, setOrders] = useState<Order[]>([]);
@@ -384,6 +383,7 @@ export default function Staff() {
         setLoggedIn(false);
         setOrders([]);
         setPaymentProofs([]);
+        window.location.replace("/");
       }
 
       if (event === "SIGNED_IN") {
@@ -393,41 +393,6 @@ export default function Staff() {
 
     return () => subscription.unsubscribe();
   }, [verifyStaff]);
-
-  // ==========================================
-  // LOGIN
-  // ==========================================
-
-  async function handleLogin(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    if (!supabase) {
-      setMessage("Supabase belum dikonfigurasi.");
-      return;
-    }
-
-    setSubmitting(true);
-    setMessage("");
-
-    try {
-      const { error } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password,
-      });
-
-      if (error) throw error;
-
-      await verifyStaff();
-    } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Login gagal. Periksa kembali akun.",
-      );
-    } finally {
-      setSubmitting(false);
-    }
-  }
 
   async function logout() {
     if (!supabase) return;
@@ -440,10 +405,11 @@ export default function Staff() {
     }
 
     setLoggedIn(false);
-    setPassword("");
     setOrders([]);
     setPaymentProofs([]);
-    setMessage("Kamu telah keluar dari akun.");
+
+    // Setelah logout, kembalikan pengguna ke halaman utama VANTA.
+    window.location.replace("/");
   }
 
   // ==========================================
@@ -966,83 +932,26 @@ export default function Staff() {
   }
 
   // ==========================================
-  // LOGIN PAGE
+  // SHARED AUTHENTICATION
   // ==========================================
+
+  // Staff tidak memiliki formulir login tersendiri.
+  // Semua akun menggunakan halaman login utama VANTA di /login.
+  useEffect(() => {
+    if (!loading && !loggedIn) {
+      window.location.replace("/login");
+    }
+  }, [loading, loggedIn]);
 
   if (!loggedIn) {
     return (
-      <main className="shell">
-        <header className="topbar">
-          <Link className="logo" href="/">
-            VANTA
-          </Link>
-
-          <Link href="/">Halaman mahasiswa</Link>
-        </header>
-
+      <main className="shell" aria-live="polite">
         <section className="staff-login-layout">
-          <div className="staff-login-intro">
-            <span className="section-eyebrow">VANTA MANAGEMENT</span>
-
-            <h1>Kelola layanan laundry dengan lebih teratur.</h1>
-
-            <p>
-              Dashboard operasional LaundryUNAI untuk mengelola pelanggan,
-              pesanan, pembayaran, dan proses laundry.
+          <div className="staff-login-card">
+            <p className="muted">
+              Memeriksa sesi akun dan mengarahkan ke halaman login VANTA...
             </p>
-
-            <div className="staff-login-features">
-              <div>✓ Manajemen pesanan</div>
-              <div>✓ Pemantauan pembayaran</div>
-              <div>✓ Status pengerjaan laundry</div>
-            </div>
           </div>
-
-          <form className="staff-login-card" onSubmit={handleLogin}>
-            <div className="staff-login-icon">V</div>
-
-            <span className="section-eyebrow">STAFF ACCESS</span>
-
-            <h2>Masuk ke dashboard</h2>
-
-            <p className="muted">Login petugas VANTA.</p>
-
-            <label>Email</label>
-
-            <input
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="nama@email.com"
-              autoComplete="username"
-              required
-            />
-
-            <label>Password</label>
-
-            <input
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder="Masukkan password"
-              autoComplete="current-password"
-              required
-            />
-
-            {message && <p className="warning">{message}</p>}
-
-            <button
-              className="primary wide"
-              type="submit"
-              disabled={submitting}
-            >
-              {submitting ? "Memeriksa akun..." : "Masuk ke dashboard"}
-            </button>
-
-            <p className="tiny">
-              Akses hanya untuk akun yang terdaftar pada staff_profiles.
-            </p>
-          </form>
         </section>
       </main>
     );
