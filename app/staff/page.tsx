@@ -262,7 +262,16 @@ export default function Staff() {
 
       const rows = proofs ?? [];
 
-      const ticketIds = [...new Set(rows.map((proof) => proof.ticket_id))];
+      // payment_proofs lama dapat memiliki ticket_id = NULL.
+      // Jangan kirim NULL ke filter .in() karena dapat membuat query tickets gagal
+      // dan menghentikan seluruh proses pemuatan bukti pembayaran.
+      const ticketIds = [
+        ...new Set(
+          rows
+            .map((proof) => proof.ticket_id)
+            .filter((ticketId): ticketId is string => Boolean(ticketId)),
+        ),
+      ];
 
       let tickets: {
         id: string;
@@ -345,23 +354,21 @@ export default function Staff() {
       .eq("user_id", user.id)
       .maybeSingle();
 
-    if (profileError) {
-      console.error("Gagal memeriksa role Staff:", profileError);
+    if (profileError || !profile) {
+      await supabase.auth.signOut();
+
       setLoggedIn(false);
-      setMessage("Role akun gagal diverifikasi. Silakan muat ulang halaman.");
+      setMessage("Akun ini belum terdaftar sebagai petugas VANTA.");
       setLoading(false);
       return;
     }
 
-    // Akun tanpa profil Staff adalah pelanggan. Jangan logout:
-    // arahkan ke dashboard pelanggan dan pertahankan sesi login.
-    if (!profile) {
-      window.location.replace("/user");
-      return;
-    }
+    if (!["staff", "admin"].includes(profile.role)) {
+      await supabase.auth.signOut();
 
-    if (!["staff", "admin"].includes(String(profile.role).toLowerCase())) {
-      window.location.replace("/user");
+      setLoggedIn(false);
+      setMessage("Akun tidak memiliki hak akses Staff atau Admin.");
+      setLoading(false);
       return;
     }
 
@@ -928,48 +935,11 @@ export default function Staff() {
       setMessage(`${selectedOrders.length} pesanan berhasil dihapus permanen.`);
       await Promise.all([loadDashboard(), loadPaymentProofs()]);
     } catch (error) {
-      // Supabase/PostgREST errors are objects, not always native Error instances.
-      const dbError = error as {
-        message?: string;
-        details?: string;
-        hint?: string;
-        code?: string;
-      };
-
-      console.error(
-        "DETAIL ERROR PENGHAPUSAN PERMANEN:",
-        JSON.stringify(dbError, null, 2),
-      );
-
-      let readableMessage =
-        dbError.message || "Supabase tidak memberikan pesan kesalahan.";
-
-      // PostgreSQL 23503 / HTTP 409 means a foreign-key relationship
-      // is preventing the parent ticket from being deleted.
-      if (dbError.code === "23503") {
-        readableMessage =
-          "Pesanan masih terhubung dengan data lain (foreign key). " +
-          "Database harus menghapus atau menangani data terkait terlebih dahulu.";
-      } else if (dbError.code === "42501") {
-        readableMessage =
-          "Akses ditolak. Periksa izin Staff/Admin dan hak EXECUTE fungsi Supabase.";
-      } else if (dbError.code === "PGRST202") {
-        readableMessage =
-          "Fungsi staff_permanently_delete_tickets tidak ditemukan atau parameternya tidak cocok. " +
-          "Periksa kembali SQL RPC di Supabase.";
-      }
-
-      const extraDetails = [
-        dbError.code ? `Kode: ${dbError.code}` : "",
-        dbError.details ? `Detail: ${dbError.details}` : "",
-        dbError.hint ? `Petunjuk: ${dbError.hint}` : "",
-      ]
-        .filter(Boolean)
-        .join(" | ");
-
+      console.error("Gagal menghapus pesanan permanen:", error);
       setMessage(
-        `Penghapusan gagal: ${readableMessage}` +
-          (extraDetails ? ` — ${extraDetails}` : ""),
+        error instanceof Error
+          ? `Gagal menghapus permanen: ${error.message}`
+          : "Gagal menghapus pesanan secara permanen.",
       );
     } finally {
       setSubmitting(false);
