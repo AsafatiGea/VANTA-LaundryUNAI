@@ -112,10 +112,22 @@ export default function RegisterPage() {
     } catch (error) {
       setMessageType("error");
 
+      const authError = error as { code?: string; message?: string };
+      const errorMessages: Record<string, string> = {
+        signup_disabled:
+          "Pendaftaran belum diaktifkan di Supabase. Aktifkan Allow new users to sign up pada pengaturan Authentication.",
+        email_exists:
+          "Email ini sudah terdaftar. Silakan masuk menggunakan akun tersebut.",
+        user_already_exists:
+          "Email ini sudah terdaftar. Silakan masuk menggunakan akun tersebut.",
+        over_email_send_rate_limit:
+          "Terlalu banyak permintaan email. Tunggu beberapa menit sebelum mencoba lagi.",
+      };
+
       setMessage(
-        error instanceof Error
-          ? error.message
-          : "Pendaftaran gagal. Silakan coba kembali.",
+        (authError.code && errorMessages[authError.code]) ||
+          authError.message ||
+          "Pendaftaran gagal. Periksa koneksi internet dan coba kembali.",
       );
     } finally {
       setSubmitting(false);
