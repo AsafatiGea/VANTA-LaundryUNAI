@@ -110,6 +110,10 @@ export default function Staff() {
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("Semua");
+  const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
+  const [showPermanentDeleteModal, setShowPermanentDeleteModal] =
+    useState(false);
+  const [permanentDeleteReason, setPermanentDeleteReason] = useState("");
   const [showForm, setShowForm] = useState(true);
 
   const [customerName, setCustomerName] = useState("");
@@ -341,21 +345,23 @@ export default function Staff() {
       .eq("user_id", user.id)
       .maybeSingle();
 
-    if (profileError || !profile) {
-      await supabase.auth.signOut();
-
+    if (profileError) {
+      console.error("Gagal memeriksa role Staff:", profileError);
       setLoggedIn(false);
-      setMessage("Akun ini belum terdaftar sebagai petugas VANTA.");
+      setMessage("Role akun gagal diverifikasi. Silakan muat ulang halaman.");
       setLoading(false);
       return;
     }
 
-    if (!["staff", "admin"].includes(profile.role)) {
-      await supabase.auth.signOut();
+    // Akun tanpa profil Staff adalah pelanggan. Jangan logout:
+    // arahkan ke dashboard pelanggan dan pertahankan sesi login.
+    if (!profile) {
+      window.location.replace("/user");
+      return;
+    }
 
-      setLoggedIn(false);
-      setMessage("Akun tidak memiliki hak akses Staff atau Admin.");
-      setLoading(false);
+    if (!["staff", "admin"].includes(String(profile.role).toLowerCase())) {
+      window.location.replace("/user");
       return;
     }
 
@@ -782,7 +788,7 @@ export default function Staff() {
     try {
       const { error } = await supabase.rpc("staff_reject_payment_proof", {
         p_proof_id: proofId,
-        p_reason: reason.trim(),
+        p_reason: reason,
       });
 
       if (error) throw error;
@@ -844,7 +850,7 @@ export default function Staff() {
     try {
       const { error } = await supabase.rpc("staff_cancel_ticket", {
         p_ticket_id: id,
-        p_reason: reason.trim(),
+        p_reason: reason,
       });
 
       if (error) throw error;
@@ -869,62 +875,101 @@ export default function Staff() {
   // DELETE ORDER (SOFT DELETE)
   // ==========================================
 
-  async function deleteOrder(id: string) {
+  function toggleOrderSelection(id: string, checked: boolean) {
+    setSelectedOrderIds((current) =>
+      checked
+        ? [...new Set([...current, id])]
+        : current.filter((item) => item !== id),
+    );
+  }
+
+  function toggleAllVisibleOrders(checked: boolean) {
+    const visibleIds = filteredOrders
+      .filter((order) => order.payment_status === "Lunas")
+      .map((order) => order.id);
+    setSelectedOrderIds((current) =>
+      checked
+        ? [...new Set([...current, ...visibleIds])]
+        : current.filter((id) => !visibleIds.includes(id)),
+    );
+  }
+
+  async function permanentlyDeleteSelectedOrders() {
     if (!supabase) return;
 
-    const order = orders.find((entry) => entry.id === id);
+    const selectedOrders = orders.filter((order) =>
+      selectedOrderIds.includes(order.id),
+    );
 
-    if (!order) {
-      setMessage("Pesanan tidak ditemukan.");
+    if (!selectedOrders.length) {
+      setMessage("Pilih minimal satu pesanan yang akan dihapus.");
       return;
     }
 
-    const reason = window.prompt(
-      `Masukkan alasan menghapus pesanan ${order.ticket_code ?? order.id}:`,
-    );
-
-    if (reason === null) return;
-
-    if (!reason.trim()) {
+    const reason = permanentDeleteReason.trim();
+    if (!reason) {
       setMessage("Alasan penghapusan wajib diisi.");
       return;
     }
-
-    const confirmed = window.confirm(
-      `PERINGATAN!\n\nPesanan ${
-        order.ticket_code ?? order.id
-      } akan disembunyikan dari daftar aktif.\n\n` +
-        `Status pembayaran: ${order.payment_status}\n` +
-        `Total: ${money(Number(order.total_amount ?? 0))}\n\n` +
-        `Riwayat transaksi dan bukti pembayaran tetap tersimpan.\n\n` +
-        `Apakah kamu yakin ingin melanjutkan?`,
-    );
-
-    if (!confirmed) return;
 
     setSubmitting(true);
     setMessage("");
 
     try {
-      const { error } = await supabase.rpc("staff_delete_ticket", {
-        p_ticket_id: id,
-        p_reason: reason.trim(),
+      const { error } = await supabase.rpc("staff_permanently_delete_tickets", {
+        p_ticket_ids: selectedOrders.map((order) => order.id),
+        p_reason: reason,
       });
-
       if (error) throw error;
 
-      setMessage(
-        "Pesanan berhasil dihapus dari daftar aktif. Riwayat transaksi tetap tersimpan.",
+      setSelectedOrderIds([]);
+      setShowPermanentDeleteModal(false);
+      setPermanentDeleteReason("");
+      setMessage(`${selectedOrders.length} pesanan berhasil dihapus permanen.`);
+      await Promise.all([loadDashboard(), loadPaymentProofs()]);
+    } catch (error) {
+      // Supabase/PostgREST errors are objects, not always native Error instances.
+      const dbError = error as {
+        message?: string;
+        details?: string;
+        hint?: string;
+        code?: string;
+      };
+
+      console.error(
+        "DETAIL ERROR PENGHAPUSAN PERMANEN:",
+        JSON.stringify(dbError, null, 2),
       );
 
-      await loadDashboard();
-    } catch (error) {
-      console.error("Gagal menghapus pesanan:", error);
+      let readableMessage =
+        dbError.message || "Supabase tidak memberikan pesan kesalahan.";
+
+      // PostgreSQL 23503 / HTTP 409 means a foreign-key relationship
+      // is preventing the parent ticket from being deleted.
+      if (dbError.code === "23503") {
+        readableMessage =
+          "Pesanan masih terhubung dengan data lain (foreign key). " +
+          "Database harus menghapus atau menangani data terkait terlebih dahulu.";
+      } else if (dbError.code === "42501") {
+        readableMessage =
+          "Akses ditolak. Periksa izin Staff/Admin dan hak EXECUTE fungsi Supabase.";
+      } else if (dbError.code === "PGRST202") {
+        readableMessage =
+          "Fungsi staff_permanently_delete_tickets tidak ditemukan atau parameternya tidak cocok. " +
+          "Periksa kembali SQL RPC di Supabase.";
+      }
+
+      const extraDetails = [
+        dbError.code ? `Kode: ${dbError.code}` : "",
+        dbError.details ? `Detail: ${dbError.details}` : "",
+        dbError.hint ? `Petunjuk: ${dbError.hint}` : "",
+      ]
+        .filter(Boolean)
+        .join(" | ");
 
       setMessage(
-        error instanceof Error
-          ? `Gagal menghapus pesanan: ${error.message}`
-          : "Gagal menghapus pesanan.",
+        `Penghapusan gagal: ${readableMessage}` +
+          (extraDetails ? ` — ${extraDetails}` : ""),
       );
     } finally {
       setSubmitting(false);
@@ -1442,6 +1487,37 @@ export default function Staff() {
               </select>
             </div>
 
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                flexWrap: "wrap",
+                margin: "14px 0",
+                padding: 12,
+                border: "1px solid #fecaca",
+                borderRadius: 12,
+                background: "#fffafa",
+              }}
+            >
+              <span>{selectedOrderIds.length} pesanan dipilih</span>
+              <button
+                type="button"
+                className="remove-item"
+                disabled={submitting || selectedOrderIds.length === 0}
+                onClick={() => {
+                  setPermanentDeleteReason("");
+                  setShowPermanentDeleteModal(true);
+                }}
+                style={{ color: "#b91c1c", fontWeight: 700 }}
+              >
+                {submitting
+                  ? "Memproses..."
+                  : `Hapus permanen (${selectedOrderIds.length})`}
+              </button>
+            </div>
+
             {loading ? (
               <p className="muted">Memuat data pesanan...</p>
             ) : filteredOrders.length === 0 ? (
@@ -1455,7 +1531,42 @@ export default function Staff() {
                 <table className="orders-table">
                   <thead>
                     <tr>
-                      <th>PELANGGAN / TIKET</th>
+                      <th>
+                        <label
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 8,
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            aria-label="Pilih semua pesanan yang tampil"
+                            checked={
+                              filteredOrders.filter(
+                                (order) => order.payment_status === "Lunas",
+                              ).length > 0 &&
+                              filteredOrders
+                                .filter(
+                                  (order) => order.payment_status === "Lunas",
+                                )
+                                .every((order) =>
+                                  selectedOrderIds.includes(order.id),
+                                )
+                            }
+                            onChange={(event) =>
+                              toggleAllVisibleOrders(event.target.checked)
+                            }
+                            disabled={
+                              submitting ||
+                              !filteredOrders.some(
+                                (order) => order.payment_status === "Lunas",
+                              )
+                            }
+                          />
+                          PELANGGAN / TIKET
+                        </label>
+                      </th>
                       <th>BERAT</th>
                       <th>TOTAL</th>
                       <th>STATUS CUCIAN</th>
@@ -1468,6 +1579,30 @@ export default function Staff() {
                     {filteredOrders.map((order) => (
                       <tr key={order.id}>
                         <td>
+                          <label
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 8,
+                              marginBottom: 8,
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              aria-label={`Pilih pesanan ${order.ticket_code ?? order.customer_name ?? order.id}`}
+                              checked={selectedOrderIds.includes(order.id)}
+                              onChange={(event) =>
+                                toggleOrderSelection(
+                                  order.id,
+                                  event.target.checked,
+                                )
+                              }
+                              disabled={
+                                submitting || order.payment_status !== "Lunas"
+                              }
+                            />
+                            Pilih pesanan
+                          </label>
                           <b>{order.customer_name ?? "Pelanggan"}</b>
 
                           <small>
@@ -1568,19 +1703,6 @@ export default function Staff() {
                                 Dibatalkan
                               </span>
                             )}
-
-                            <button
-                              type="button"
-                              className="remove-item"
-                              disabled={submitting}
-                              onClick={() => void deleteOrder(order.id)}
-                              style={{
-                                color: "#dc2626",
-                                fontWeight: 700,
-                              }}
-                            >
-                              Hapus
-                            </button>
                           </div>
                         </td>
                       </tr>
@@ -1826,6 +1948,144 @@ export default function Staff() {
           </footer>
         </section>
       </div>
+
+      {showPermanentDeleteModal && (
+        <div
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !submitting) {
+              setShowPermanentDeleteModal(false);
+            }
+          }}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 9999,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 20,
+            background: "rgba(15, 23, 42, 0.58)",
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="permanent-delete-title"
+            style={{
+              width: "min(100%, 540px)",
+              maxHeight: "85vh",
+              overflowY: "auto",
+              padding: 24,
+              borderRadius: 18,
+              background: "#ffffff",
+              color: "#172033",
+              boxShadow: "0 24px 70px rgba(0,0,0,.25)",
+            }}
+          >
+            <h2
+              id="permanent-delete-title"
+              style={{ margin: "0 0 8px", color: "#b91c1c" }}
+            >
+              Hapus pesanan secara permanen
+            </h2>
+            <p style={{ margin: "0 0 14px", lineHeight: 1.55 }}>
+              Kamu memilih <b>{selectedOrderIds.length} pesanan</b>. Hanya
+              pesanan dengan pembayaran Lunas yang dapat dipilih untuk dihapus.
+              Tindakan ini tidak dapat dibatalkan.
+            </p>
+            <div
+              style={{
+                maxHeight: 130,
+                overflowY: "auto",
+                padding: 12,
+                border: "1px solid #e5e7eb",
+                borderRadius: 10,
+                marginBottom: 16,
+              }}
+            >
+              {orders
+                .filter((order) => selectedOrderIds.includes(order.id))
+                .map((order) => (
+                  <div
+                    key={order.id}
+                    style={{ padding: "4px 0", fontSize: 13 }}
+                  >
+                    <b>{order.ticket_code ?? order.id}</b> —{" "}
+                    {order.customer_name ?? "Pelanggan"} —{" "}
+                    {money(Number(order.total_amount ?? 0))}
+                  </div>
+                ))}
+            </div>
+            <label
+              htmlFor="permanent-delete-reason"
+              style={{ display: "block", fontWeight: 700, marginBottom: 7 }}
+            >
+              Alasan penghapusan <span style={{ color: "#dc2626" }}>*</span>
+            </label>
+            <textarea
+              id="permanent-delete-reason"
+              value={permanentDeleteReason}
+              onChange={(event) => setPermanentDeleteReason(event.target.value)}
+              placeholder="Contoh: Pesanan duplikat / kesalahan input data..."
+              rows={4}
+              maxLength={500}
+              required
+              style={{
+                width: "100%",
+                boxSizing: "border-box",
+                resize: "vertical",
+                padding: 12,
+                border: "1px solid #cbd5e1",
+                borderRadius: 10,
+                font: "inherit",
+                marginBottom: 6,
+              }}
+            />
+            <small style={{ color: "#64748b" }}>
+              {permanentDeleteReason.length}/500 karakter
+            </small>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "flex-end",
+                gap: 10,
+                flexWrap: "wrap",
+                marginTop: 20,
+              }}
+            >
+              <button
+                type="button"
+                className="secondary"
+                disabled={submitting}
+                onClick={() => setShowPermanentDeleteModal(false)}
+              >
+                Kembali
+              </button>
+              <button
+                type="button"
+                className="remove-item"
+                disabled={
+                  submitting ||
+                  !permanentDeleteReason.trim() ||
+                  selectedOrderIds.length === 0
+                }
+                onClick={() => void permanentlyDeleteSelectedOrders()}
+                style={{
+                  background: "#b91c1c",
+                  color: "#ffffff",
+                  borderColor: "#b91c1c",
+                  fontWeight: 700,
+                }}
+              >
+                {submitting
+                  ? "Menghapus..."
+                  : `Konfirmasi hapus ${selectedOrderIds.length} pesanan`}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }

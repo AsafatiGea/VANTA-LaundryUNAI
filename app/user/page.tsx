@@ -180,6 +180,7 @@ export default function AccountPage() {
 
   useEffect(() => {
     let active = true;
+    let redirecting = false;
 
     async function loadAccount() {
       if (!supabase) {
@@ -202,6 +203,26 @@ export default function AccountPage() {
         }
 
         const user = session.user;
+
+        // Cek apakah akun ini sebenarnya Staff atau Admin.
+        // Akun tersebut tidak boleh masuk ke dashboard pelanggan.
+        const { data: staffProfile, error: roleError } = await supabase
+          .from("staff_profiles")
+          .select("role")
+          .eq("user_id", user.id)
+          .maybeSingle();
+
+        if (roleError) throw roleError;
+
+        if (
+          staffProfile &&
+          ["staff", "admin"].includes(String(staffProfile.role).toLowerCase())
+        ) {
+          redirecting = true;
+          router.replace("/staff");
+          return;
+        }
+
         const metadata = user.user_metadata ?? {};
 
         const avatarPath =
@@ -246,14 +267,25 @@ export default function AccountPage() {
             : "Gagal mengambil data pelanggan.",
         );
       } finally {
-        if (active) setLoading(false);
+        if (active && !redirecting) setLoading(false);
       }
     }
 
     void loadAccount();
 
+    const {
+      data: { subscription },
+    } = supabase?.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") {
+        router.replace("/login");
+      } else if (event === "SIGNED_IN" || event === "USER_UPDATED") {
+        router.refresh();
+      }
+    }) ?? { data: { subscription: null } };
+
     return () => {
       active = false;
+      subscription?.unsubscribe();
     };
   }, [router]);
 
@@ -460,7 +492,8 @@ export default function AccountPage() {
       return;
     }
 
-    router.replace("/login");
+    // Logout dari dashboard pelanggan selalu kembali ke halaman utama VANTA.
+    router.replace("/");
     router.refresh();
   }
 
