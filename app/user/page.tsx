@@ -41,6 +41,7 @@ type PaymentMethod = {
   account_number: string | null;
   bank_name: string | null;
   qris_image_path: string | null;
+  qris_image_url?: string | null;
   instructions: string | null;
 };
 
@@ -313,7 +314,32 @@ export default function AccountPage() {
 
       if (error) throw error;
 
-      setPaymentMethods((data ?? []) as PaymentMethod[]);
+      const methodsWithImages: PaymentMethod[] = await Promise.all(
+        ((data ?? []) as PaymentMethod[]).map(async (method) => {
+          if (method.method_type !== "QRIS" || !method.qris_image_path) {
+            return { ...method, qris_image_url: null };
+          }
+
+          const client = supabase;
+          if (!client) return { ...method, qris_image_url: null };
+
+          const { data: signedData, error: signedError } = await client.storage
+            .from("payment-method-assets")
+            .createSignedUrl(method.qris_image_path, 3600);
+
+          if (signedError) {
+            console.error(
+              "Gagal membuat URL gambar QRIS:",
+              signedError.message,
+            );
+            return { ...method, qris_image_url: null };
+          }
+
+          return { ...method, qris_image_url: signedData.signedUrl };
+        }),
+      );
+
+      setPaymentMethods(methodsWithImages);
     } catch (error) {
       setPaymentMessage(
         error instanceof Error
@@ -897,17 +923,33 @@ export default function AccountPage() {
                 {selectedMethod.method_type === "QRIS" && (
                   <div
                     style={{
-                      padding: 12,
-                      background: "#fff7ed",
-                      borderRadius: 8,
-                      color: "#9a3412",
+                      padding: 14,
+                      background: "#f8fafc",
+                      border: "1px solid #e2e8f0",
+                      borderRadius: 10,
+                      textAlign: "center",
                     }}
                   >
-                    QRIS dipilih. Gambar QRIS perlu dikonfigurasi pada
-                    penyimpanan QRIS agar dapat ditampilkan kepada pelanggan.
-                    {selectedMethod.qris_image_path && (
-                      <p style={{ wordBreak: "break-all" }}>
-                        Lokasi gambar: {selectedMethod.qris_image_path}
+                    <p style={{ marginTop: 0, fontWeight: 700 }}>
+                      Pindai kode QRIS untuk membayar
+                    </p>
+                    {selectedMethod.qris_image_url ? (
+                      <img
+                        src={selectedMethod.qris_image_url}
+                        alt={`Kode QRIS ${selectedMethod.display_name}`}
+                        style={{
+                          width: "100%",
+                          maxWidth: 300,
+                          height: "auto",
+                          objectFit: "contain",
+                          borderRadius: 8,
+                          background: "#fff",
+                        }}
+                      />
+                    ) : (
+                      <p style={{ color: "#b45309" }}>
+                        Gambar QRIS belum tersedia atau tidak dapat dimuat.
+                        Silakan hubungi Staff VANTA.
                       </p>
                     )}
                   </div>

@@ -86,7 +86,7 @@ export default function LoginPage() {
       }
 
       // 4. Pengguna tanpa profil Staff/Admin dianggap pelanggan
-      router.replace("/account");
+      router.replace("/user");
     } catch (error) {
       setMessage(
         error instanceof Error
