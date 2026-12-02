@@ -381,6 +381,15 @@ export default function Staff() {
   async function createOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
+    // Pastikan klien Supabase tersedia sebelum membuat pesanan.
+    const client = supabase;
+    if (!client) {
+      setMessage(
+        "Konfigurasi Supabase belum tersedia. Periksa environment variables.",
+      );
+      return;
+    }
+
     if (!customerName.trim() || !customerPhone.trim()) {
       setMessage("Nama pelanggan dan nomor HP wajib diisi.");
       return;
@@ -434,7 +443,7 @@ export default function Staff() {
         notes: item.notes.trim() || null,
       }));
 
-      const { data, error } = await supabase.rpc("create_laundry_order", {
+      const { data, error } = await client.rpc("create_laundry_order", {
         p_customer_name: customerName.trim(),
         p_customer_phone: customerPhone.trim(),
         p_service_code: serviceCode,
