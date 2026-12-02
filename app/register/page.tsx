@@ -96,7 +96,7 @@ export default function RegisterPage() {
         setMessageType("success");
         setMessage("Akun berhasil dibuat. Mengarahkan ke dashboard...");
 
-        router.replace("/account");
+        router.replace("/user");
         router.refresh();
         return;
       }

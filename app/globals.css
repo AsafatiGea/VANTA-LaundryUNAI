@@ -8757,3 +8757,389 @@ textarea {
     gap: 10px;
   }
 }
+
+
+
+/* =========================================================
+   VANTA CUSTOMER EXPERIENCE — BLACK / GOLD / WHITE THEME
+   Scoped overrides for auth, customer dashboard and settings.
+   Existing Supabase and page logic remain unchanged.
+   ========================================================= */
+
+:root {
+  --vanta-black: #171717;
+  --vanta-black-soft: #242321;
+  --vanta-gold: #c5a15a;
+  --vanta-gold-deep: #a98235;
+  --vanta-gold-pale: #f7f1e4;
+  --vanta-canvas: #f7f7f5;
+  --vanta-text: #242321;
+  --vanta-muted: #77736b;
+  --vanta-border: #e9e5dc;
+}
+
+/* Authentication: login + registration */
+.vanta-auth,
+.auth-shell {
+  background:
+    radial-gradient(circle at 14% 20%, rgba(197,161,90,.09), transparent 28%),
+    var(--vanta-canvas);
+  color: var(--vanta-text);
+}
+.auth-shell .topbar,
+.auth-topbar {
+  background: rgba(255,255,255,.96);
+  border-bottom: 1px solid var(--vanta-border);
+}
+.auth-shell .logo,
+.auth-topbar .logo {
+  color: var(--vanta-black);
+  letter-spacing: -1.2px;
+}
+.auth-shell .logo::after,
+.auth-topbar .logo::after { color: var(--vanta-gold); }
+.auth-back-link { color: #625d52 !important; font-weight: 650; }
+.auth-back-link:hover { color: var(--vanta-gold-deep) !important; }
+
+.auth-layout {
+  width: min(1120px, calc(100% - 56px));
+  min-height: min(760px, calc(100vh - 150px));
+  margin: 0 auto;
+  padding: 54px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(360px, .82fr);
+  align-items: center;
+  gap: clamp(38px, 7vw, 100px);
+}
+.auth-intro { max-width: 570px; }
+.auth-intro .section-eyebrow,
+.auth-card .section-eyebrow,
+.register-card .section-eyebrow {
+  color: var(--vanta-gold-deep);
+  letter-spacing: 1.8px;
+  font-size: 10px;
+  font-weight: 800;
+}
+.auth-intro .home-eyebrow-dot {
+  background: var(--vanta-gold);
+  box-shadow: 0 0 0 4px rgba(197,161,90,.13);
+}
+.auth-intro h1 {
+  margin: 22px 0 18px;
+  color: var(--vanta-black);
+  font-size: clamp(34px, 4.3vw, 55px);
+  line-height: 1.1;
+  letter-spacing: -2px;
+  font-weight: 800;
+}
+.auth-intro h1 span { color: var(--vanta-gold-deep); }
+.auth-intro > p {
+  max-width: 470px;
+  color: #77736b;
+  font-size: 14px;
+  line-height: 1.9;
+}
+.auth-benefits { display: grid; gap: 15px; margin: 28px 0 34px; }
+.auth-benefits > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #49463f;
+  font-size: 13px;
+  font-weight: 600;
+}
+.auth-benefits > div > span {
+  width: 23px;
+  height: 23px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--vanta-gold-pale);
+  color: var(--vanta-gold-deep);
+  font-weight: 900;
+}
+.auth-decoration {
+  max-width: 470px;
+  padding-top: 22px;
+  border-top: 1px solid var(--vanta-border);
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+.auth-decoration-icon,
+.auth-logo-mark {
+  background: var(--vanta-black) !important;
+  color: var(--vanta-gold) !important;
+  border: 1px solid rgba(197,161,90,.55);
+  box-shadow: 0 5px 16px rgba(0,0,0,.12);
+}
+.auth-decoration b { color: var(--vanta-black); font-size: 12px; }
+.auth-decoration small { color: #89847a; }
+
+.auth-card {
+  width: 100%;
+  max-width: 440px;
+  justify-self: end;
+  padding: clamp(26px, 3vw, 38px);
+  border: 1px solid var(--vanta-border);
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 22px 60px rgba(35,31,23,.08);
+}
+.auth-card-heading { margin-bottom: 25px; }
+.auth-card-heading h2 {
+  margin: 15px 0 7px;
+  color: var(--vanta-black);
+  font-size: 24px;
+  letter-spacing: -.7px;
+}
+.auth-card-heading p { color: #827d73; font-size: 12px; line-height: 1.7; }
+.auth-form { display: grid; gap: 17px; }
+.auth-form .form-field { display: grid; gap: 8px; }
+.auth-form .form-field label,
+.auth-label-row label {
+  color: #49463f;
+  font-size: 11px;
+  font-weight: 750;
+}
+.auth-form input {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 14px;
+  border: 1px solid #e4e0d7;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--vanta-black);
+  font-size: 13px;
+  outline: none;
+  transition: border-color .2s, box-shadow .2s;
+}
+.auth-form input:focus {
+  border-color: var(--vanta-gold);
+  box-shadow: 0 0 0 4px rgba(197,161,90,.14);
+}
+.auth-form input::placeholder { color: #aaa59b; }
+.auth-label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.auth-small-note { color: #a19b90; font-size: 9px; }
+.password-field {
+  display: flex;
+  align-items: center;
+  border: 1px solid #e4e0d7;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fff;
+}
+.password-field:focus-within {
+  border-color: var(--vanta-gold);
+  box-shadow: 0 0 0 4px rgba(197,161,90,.14);
+}
+.password-field input { border: 0 !important; box-shadow: none !important; min-width: 0; }
+.password-field button {
+  align-self: stretch;
+  padding: 0 13px;
+  border: 0;
+  background: #fff;
+  color: var(--vanta-gold-deep);
+  font-size: 10px;
+  font-weight: 800;
+}
+.auth-submit,
+.auth-shell .primary {
+  min-height: 49px;
+  border: 1px solid var(--vanta-black);
+  border-radius: 10px;
+  background: var(--vanta-black);
+  color: var(--vanta-gold);
+  box-shadow: 0 7px 17px rgba(0,0,0,.13);
+  font-size: 12px;
+  font-weight: 800;
+}
+.auth-submit:hover,
+.auth-shell .primary:hover {
+  background: #302d27;
+  border-color: var(--vanta-gold);
+  color: #e4c783;
+  transform: translateY(-1px);
+}
+.auth-submit span { margin-left: auto; }
+.auth-feedback {
+  padding: 12px 14px;
+  border: 1px solid #efd0cb;
+  border-radius: 9px;
+  background: #fff6f4;
+  color: #a53e32;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.auth-divider { display: flex; align-items: center; gap: 12px; margin: 22px 0; color: #aaa397; font-size: 9px; font-weight: 800; }
+.auth-divider::before, .auth-divider::after { content: ""; height: 1px; flex: 1; background: var(--vanta-border); }
+.auth-register-prompt { display: flex; justify-content: center; flex-wrap: wrap; gap: 5px; color: #827d73; font-size: 11px; }
+.auth-register-prompt a { color: var(--vanta-gold-deep); font-weight: 800; }
+.auth-privacy { margin: 18px 0 0; color: #aaa397; font-size: 9px; line-height: 1.7; text-align: center; }
+.auth-demo-notice { display: flex; gap: 9px; margin-top: 16px; padding: 12px; border: 1px solid #eee8dc; border-radius: 9px; background: #fbfaf7; color: #847b68; }
+.auth-demo-notice > span { color: var(--vanta-gold-deep); }
+.auth-demo-notice p { margin: 0; font-size: 10px; line-height: 1.6; }
+.auth-footer { border-color: var(--vanta-border); color: #969084; }
+
+/* Registration success panel */
+.register-card { max-width: 470px; }
+.register-card .auth-form > div[role="status"] {
+  border-color: #e5d6b5 !important;
+  background: #fbf8f0 !important;
+  color: #5d4b2b !important;
+  font-size: 11px;
+}
+.register-card .auth-form > div[role="status"] a {
+  background: var(--vanta-black) !important;
+  color: var(--vanta-gold) !important;
+}
+
+/* Customer dashboard */
+.account-page { background: var(--vanta-canvas); color: var(--vanta-text); }
+.account-header {
+  background: #fff;
+  border-bottom: 1px solid var(--vanta-border);
+}
+.account-brand { color: var(--vanta-black); }
+.account-brand-icon {
+  background: var(--vanta-black) !important;
+  color: var(--vanta-gold) !important;
+  border: 1px solid rgba(197,161,90,.65);
+}
+.account-brand small { color: #958b78; }
+.account-nav-link { color: #615c52; }
+.account-nav-link:hover { color: var(--vanta-gold-deep); }
+.account-sidebar {
+  background: #1c1b19 !important;
+  border-right: 1px solid #34312a !important;
+}
+.account-profile { border-color: #3a372f !important; }
+.account-profile > strong { color: #fff; }
+.account-profile > span:not(.account-member) { color: #aaa397 !important; }
+.account-profile-avatar {
+  background: #302b20 !important;
+  color: var(--vanta-gold) !important;
+  border: 1px solid rgba(197,161,90,.5);
+}
+.account-member { background: rgba(197,161,90,.14) !important; color: #dfc17f !important; }
+.account-side-menu a { color: #c1baad !important; }
+.account-side-menu a.active,
+.account-side-menu a:hover {
+  background: rgba(197,161,90,.15) !important;
+  color: #e4c783 !important;
+}
+.account-side-menu a span { color: var(--vanta-gold); }
+.account-sidebar-bottom { border-color: #3a372f; }
+.account-home-link { color: #c1baad !important; }
+.account-logout-button:hover { color: #f09a8d !important; }
+.account-main { color: var(--vanta-text); }
+.account-eyebrow { color: var(--vanta-gold-deep) !important; }
+.account-welcome h1 { color: var(--vanta-black) !important; }
+.account-welcome p { color: #817b70 !important; }
+.account-scan-button {
+  background: var(--vanta-black) !important;
+  color: var(--vanta-gold) !important;
+  border: 1px solid var(--vanta-gold);
+}
+.account-scan-button:hover { background: #302d27 !important; }
+.account-page .account-card,
+.account-page .account-panel,
+.account-page .account-orders,
+.account-page .account-empty,
+.account-page .account-stat,
+.account-page .account-section {
+  border-color: var(--vanta-border);
+}
+
+/* User settings page */
+.account-settings-layout { max-width: 980px; }
+.account-settings-heading h1 { color: var(--vanta-black); }
+.account-settings-heading > p { color: #817b70; }
+.account-settings-back { color: var(--vanta-gold-deep) !important; }
+.account-settings-card {
+  border-color: var(--vanta-border) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 12px 35px rgba(35,31,23,.045) !important;
+}
+.account-settings-card-heading h2 { color: var(--vanta-black); }
+.account-settings-card-heading p { color: #817b70; }
+.account-settings-photo { border-color: #e9d9b6 !important; }
+.account-settings-photo-placeholder {
+  background: var(--vanta-black) !important;
+  color: var(--vanta-gold) !important;
+}
+.account-settings-primary {
+  border-color: var(--vanta-black) !important;
+  background: var(--vanta-black) !important;
+  color: var(--vanta-gold) !important;
+}
+.account-settings-primary:hover {
+  background: #302d27 !important;
+  border-color: var(--vanta-gold) !important;
+}
+.account-settings-field input:focus {
+  border-color: var(--vanta-gold) !important;
+  box-shadow: 0 0 0 3px rgba(197,161,90,.14) !important;
+}
+.account-settings-field label { color: #49463f; }
+.account-settings-field input { border-color: #e4e0d7; }
+.account-settings-back:hover { color: var(--vanta-black) !important; }
+.account-settings-loading { border-color: var(--vanta-border); }
+
+/* Responsive */
+@media (max-width: 900px) {
+  .auth-layout {
+    width: min(720px, calc(100% - 36px));
+    grid-template-columns: 1fr;
+    gap: 28px;
+    padding: 38px 0;
+  }
+  .auth-intro { max-width: 680px; }
+  .auth-intro h1 { font-size: clamp(31px, 6vw, 45px); }
+  .auth-card { justify-self: center; max-width: 560px; }
+  .account-layout { grid-template-columns: 205px minmax(0, 1fr); }
+}
+@media (max-width: 650px) {
+  .auth-shell .topbar { height: 60px; padding: 0 18px; }
+  .auth-layout { width: calc(100% - 28px); padding: 28px 0 34px; gap: 22px; }
+  .auth-intro h1 { margin: 14px 0 10px; font-size: 32px; letter-spacing: -1.2px; }
+  .auth-intro > p { font-size: 12px; }
+  .auth-benefits { gap: 10px; margin: 18px 0 22px; }
+  .auth-decoration { padding-top: 15px; }
+  .auth-card { padding: 22px 18px; border-radius: 16px; }
+  .auth-card-heading h2 { font-size: 21px; }
+  .auth-label-row { align-items: flex-start; flex-direction: column; gap: 5px; }
+  .auth-footer { width: calc(100% - 28px); font-size: 10px; }
+  .account-header { padding: 0 14px; }
+  .account-nav { gap: 9px !important; }
+  .account-nav-link { font-size: 10px; }
+  .account-layout { display: block; }
+  .account-sidebar {
+    display: block !important;
+    padding: 12px 12px 10px !important;
+    border-right: 0 !important;
+    border-bottom: 1px solid #34312a;
+  }
+  .account-profile { display: none !important; }
+  .account-side-menu {
+    display: flex !important;
+    flex-direction: row !important;
+    overflow-x: auto;
+    gap: 7px !important;
+    padding: 0 !important;
+  }
+  .account-side-menu a {
+    flex: 0 0 auto;
+    padding: 10px 12px !important;
+    font-size: 10px !important;
+    white-space: nowrap;
+  }
+  .account-sidebar-bottom { display: none; }
+  .account-main { padding: 22px 15px !important; }
+  .account-welcome { align-items: flex-start; flex-direction: column; }
+  .account-welcome h1 { font-size: 24px !important; }
+  .account-settings-layout { width: calc(100% - 24px); margin-top: 24px; }
+  .account-settings-card { padding: 18px !important; }
+  .account-photo-area { flex-direction: row !important; align-items: center !important; gap: 14px !important; }
+  .account-settings-photo, .account-settings-photo-placeholder { width: 76px; height: 76px; }
+}

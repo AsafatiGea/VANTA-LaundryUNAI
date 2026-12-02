@@ -478,7 +478,7 @@ export default function AccountPage() {
   return (
     <main className="account-page">
       <header className="account-header">
-        <Link href="/account" className="account-brand">
+        <Link href="/user" className="account-brand">
           <span className="account-brand-icon">V</span>
           <span>
             <strong>VANTA</strong>
@@ -495,7 +495,7 @@ export default function AccountPage() {
             Notifikasi
           </Link>
 
-          <Link href="/account/settings" className="account-nav-link">
+          <Link href="/user/settings" className="account-nav-link">
             Pengaturan
           </Link>
 
@@ -525,7 +525,7 @@ export default function AccountPage() {
               <span>♧</span> Notifikasi
             </Link>
 
-            <Link href="/account/settings">
+            <Link href="/user/settings">
               <span>⚙</span> Pengaturan
             </Link>
           </div>
@@ -763,7 +763,7 @@ export default function AccountPage() {
             </div>
 
             <Link
-              href="/account/settings"
+              href="/user/settings"
               className="account-scan-button account-profile-edit"
             >
               ⚙ Kelola Pengaturan Akun

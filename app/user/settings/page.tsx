@@ -642,7 +642,7 @@ export default function AccountSettingsPage() {
       <main className="account-page">
         <div className="account-settings-loading">
           <p>{errorMessage || "Informasi akun tidak tersedia."}</p>
-          <Link href="/account">Kembali ke Dashboard</Link>
+          <Link href="/user">Kembali ke Dashboard</Link>
         </div>
       </main>
     );
@@ -670,7 +670,7 @@ export default function AccountSettingsPage() {
   return (
     <main className="account-page">
       <header className="account-header">
-        <Link href="/account" className="account-brand">
+        <Link href="/user" className="account-brand">
           <span className="account-brand-icon">V</span>
           <span>
             <strong>VANTA</strong>
@@ -679,7 +679,7 @@ export default function AccountSettingsPage() {
         </Link>
 
         <nav className="account-nav">
-          <Link href="/account" className="account-nav-link">
+          <Link href="/user" className="account-nav-link">
             Dashboard
           </Link>
           <Link href="/scan" className="account-nav-link">
@@ -688,7 +688,7 @@ export default function AccountSettingsPage() {
           <Link href="/notifications" className="account-nav-link">
             Notifikasi
           </Link>
-          <Link href="/account/settings" className="account-nav-link">
+          <Link href="/user/settings" className="account-nav-link">
             Pengaturan
           </Link>
         </nav>
@@ -699,7 +699,7 @@ export default function AccountSettingsPage() {
           <span className="account-eyebrow">PENGATURAN PELANGGAN</span>
           <h1>Pengaturan Akun</h1>
           <p>Kelola informasi pribadi dan keamanan akun VANTA Anda.</p>
-          <Link href="/account" className="account-settings-back">
+          <Link href="/user" className="account-settings-back">
             ← Kembali ke Dashboard
           </Link>
         </div>
