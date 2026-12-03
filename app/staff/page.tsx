@@ -1215,6 +1215,10 @@ export default function Staff() {
             )}
           </a>
 
+          <Link className="sidebar-link" href="/staff/chat">
+            ◉ Live Chat
+          </Link>
+
           <Link className="sidebar-link" href="/staff/settings">
             ⚙ Pengaturan Akun
           </Link>
@@ -2264,6 +2268,33 @@ export default function Staff() {
           </footer>
         </section>
       </div>
+
+      {/* Floating shortcut menuju inbox Live Chat Staff/Admin */}
+      <Link
+        href="/staff/chat"
+        aria-label="Buka inbox Live Chat"
+        title="Buka inbox Live Chat"
+        style={{
+          position: "fixed",
+          left: 24,
+          bottom: 24,
+          zIndex: 900,
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 9,
+          padding: "13px 18px",
+          borderRadius: 999,
+          background: "#087f8c",
+          color: "#ffffff",
+          textDecoration: "none",
+          fontSize: 14,
+          fontWeight: 700,
+          boxShadow: "0 8px 28px rgba(8,127,140,.25)",
+        }}
+      >
+        <span aria-hidden="true">◉</span>
+        Inbox Live Chat
+      </Link>
 
       {showPermanentDeleteModal && (
         <div
