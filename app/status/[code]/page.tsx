@@ -25,8 +25,10 @@ type TicketEvent = {
 
 function formatDate(value: string | null) {
   if (!value) return "Belum ditentukan";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Belum ditentukan";
 
-  return new Date(value).toLocaleString("id-ID", {
+  return date.toLocaleString("id-ID", {
     day: "2-digit",
     month: "long",
     year: "numeric",
@@ -40,24 +42,16 @@ function formatRupiah(value: number) {
     style: "currency",
     currency: "IDR",
     maximumFractionDigits: 0,
-  }).format(value || 0);
+  }).format(Number(value || 0));
 }
 
-function statusColor(status: string) {
-  switch (status) {
-    case "Menunggu Pembayaran":
-      return "bg-amber-100 text-amber-800";
-    case "Diterima":
-      return "bg-blue-100 text-blue-800";
-    case "Diproses":
-      return "bg-indigo-100 text-indigo-800";
-    case "Selesai":
-      return "bg-emerald-100 text-emerald-800";
-    case "Diambil":
-      return "bg-gray-100 text-gray-800";
-    default:
-      return "bg-gray-100 text-gray-700";
-  }
+function serviceName(code: string | null) {
+  const services: Record<string, string> = {
+    CUCI: "Cuci Saja",
+    CUCI_LIPAT: "Cuci dan Lipat",
+    PAKET_LENGKAP: "Paket Lengkap",
+  };
+  return code ? (services[code] ?? code) : "Layanan Laundry";
 }
 
 export default function StatusPage() {
@@ -68,8 +62,11 @@ export default function StatusPage() {
   const [events, setEvents] = useState<TicketEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [refreshingHistory, setRefreshingHistory] = useState(false);
+  const [historyMessage, setHistoryMessage] = useState("");
 
-  const code = decodeURIComponent(params.code || "")
+  const rawCode = Array.isArray(params.code) ? params.code[0] : params.code;
+  const code = decodeURIComponent(String(rawCode || ""))
     .trim()
     .toUpperCase();
 
@@ -100,23 +97,23 @@ export default function StatusPage() {
         return;
       }
 
+      // Customer hanya dapat mengambil tiket milik akun yang sedang login.
       const { data: ticketData, error: ticketError } = await supabase
         .from("tickets")
         .select(
           "id,ticket_code,customer_name,service_code,status,payment_status,total_amount,created_at,estimated_at",
         )
         .eq("ticket_code", code)
+        .eq("user_id", user.id)
         .maybeSingle();
 
-      if (ticketError) {
-        throw ticketError;
-      }
+      if (ticketError) throw ticketError;
 
       if (!ticketData) {
         setTicket(null);
         setEvents([]);
         setError(
-          "Pesanan tidak ditemukan atau Anda tidak memiliki akses untuk melihat pesanan ini.",
+          "Pesanan tidak ditemukan atau pesanan tersebut bukan milik akun Anda.",
         );
         return;
       }
@@ -129,209 +126,240 @@ export default function StatusPage() {
         .eq("ticket_id", ticketData.id)
         .order("changed_at", { ascending: true });
 
-      if (eventError) {
-        throw eventError;
-      }
-
+      if (eventError) throw eventError;
       setEvents((eventData || []) as TicketEvent[]);
     } catch (err) {
       console.error("Gagal memuat status pesanan:", err);
-      setError("Terjadi kesalahan saat mengambil data pesanan.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Terjadi kesalahan saat mengambil data pesanan.",
+      );
+      setTicket(null);
+      setEvents([]);
     } finally {
       setLoading(false);
     }
   }, [code, router]);
 
   useEffect(() => {
-    loadTicket();
+    void loadTicket();
   }, [loadTicket]);
+
+  // Tombol ini hanya mengambil ulang ticket_events, tidak memuat ulang dashboard
+  // dan tidak mengambil ulang seluruh detail tiket.
+  const refreshHistory = useCallback(async () => {
+    if (!supabase || !ticket?.id || refreshingHistory) return;
+
+    setRefreshingHistory(true);
+    setHistoryMessage("");
+
+    try {
+      const { data, error: eventError } = await supabase
+        .from("ticket_events")
+        .select("id,status,changed_at")
+        .eq("ticket_id", ticket.id)
+        .order("changed_at", { ascending: true });
+
+      if (eventError) throw eventError;
+
+      setEvents((data || []) as TicketEvent[]);
+      setHistoryMessage("Riwayat status berhasil diperbarui.");
+    } catch (err) {
+      console.error("Gagal memperbarui riwayat status:", err);
+      setHistoryMessage(
+        err instanceof Error
+          ? `Riwayat belum berhasil diperbarui: ${err.message}`
+          : "Riwayat belum berhasil diperbarui. Silakan coba lagi.",
+      );
+    } finally {
+      setRefreshingHistory(false);
+    }
+  }, [ticket?.id, refreshingHistory]);
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-gray-50 px-4 py-16">
-        <div className="mx-auto max-w-2xl rounded-2xl bg-white p-8 text-center shadow-sm">
-          <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-gray-200 border-t-blue-600" />
-          <p className="font-medium text-gray-700">Mengambil data pesanan...</p>
-        </div>
+      <main className="shell">
+        <header className="topbar">
+          <Link className="logo" href="/">
+            VANTA
+          </Link>
+          <nav>
+            <Link href="/account">Akun Saya</Link>
+          </nav>
+        </header>
+        <section className="screen">
+          <p className="muted">Mengambil data pesanan...</p>
+        </section>
       </main>
     );
   }
 
   if (error || !ticket) {
     return (
-      <main className="min-h-screen bg-gray-50 px-4 py-16">
-        <div className="mx-auto max-w-2xl rounded-2xl bg-white p-8 text-center shadow-sm">
-          <h1 className="mb-3 text-xl font-bold text-gray-900">
-            Pesanan tidak dapat ditampilkan
-          </h1>
-
-          <p className="mb-6 text-sm leading-6 text-gray-600">
-            {error || "Data pesanan tidak tersedia."}
-          </p>
-
-          <div className="flex flex-wrap justify-center gap-3">
-            <button
-              onClick={loadTicket}
-              className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700"
-            >
-              Coba Lagi
-            </button>
-
-            <Link
-              href="/account"
-              className="rounded-xl border border-gray-300 px-5 py-3 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-            >
+      <main className="shell">
+        <header className="topbar">
+          <Link className="logo" href="/">
+            VANTA
+          </Link>
+          <nav>
+            <Link href="/account">Akun Saya</Link>
+          </nav>
+        </header>
+        <section className="screen">
+          <span className="section-eyebrow">VANTA LAUNDRYUNAI</span>
+          <h1>Pesanan tidak dapat ditampilkan</h1>
+          <p className="muted">{error || "Data pesanan tidak tersedia."}</p>
+          <div className="ticket-actions">
+            <Link href="/account" className="primary">
               Kembali ke Akun
             </Link>
           </div>
-        </div>
+        </section>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-gray-50 px-4 py-8 sm:py-12">
-      <div className="mx-auto max-w-3xl">
-        <div className="mb-8">
-          <Link
-            href="/account"
-            className="text-sm font-medium text-blue-600 hover:underline"
-          >
-            ← Kembali ke Akun
-          </Link>
+    <main className="shell">
+      <header className="topbar">
+        <Link className="logo" href="/">
+          VANTA
+        </Link>
+        <nav>
+          <Link href="/account">Akun Saya</Link>
+        </nav>
+      </header>
 
-          <h1 className="mt-5 text-2xl font-bold text-gray-900 sm:text-3xl">
-            Pelacakan Pesanan
-          </h1>
-
-          <p className="mt-2 text-sm text-gray-500">
-            Informasi status dan riwayat pesanan laundry Anda.
-          </p>
+      <section className="ticket-page">
+        <div className="ticket-breadcrumb">
+          <Link href="/account">Akun Saya</Link>
+          <span>/</span>
+          <span>Pelacakan Pesanan</span>
         </div>
 
-        <section className="mb-6 rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <p className="text-sm text-gray-500">Kode Pesanan</p>
-              <h2 className="mt-1 text-xl font-bold tracking-wide text-gray-900">
-                {ticket.ticket_code || "-"}
-              </h2>
-            </div>
+        <div className="ticket-heading">
+          <div>
+            <span className="section-eyebrow">VANTA LAUNDRYUNAI</span>
+            <h1>Pelacakan Pesanan</h1>
+            <p>
+              Ikuti perkembangan cucian Anda. Pembaruan status dilakukan oleh
+              petugas Laundry UNAI.
+            </p>
+          </div>
+          <span className="ticket-status-badge">{ticket.status}</span>
+        </div>
 
-            <span
-              className={`rounded-full px-4 py-2 text-xs font-semibold ${statusColor(
-                ticket.status,
-              )}`}
-            >
-              {ticket.status}
-            </span>
+        <section className="ticket-card">
+          <div className="ticket-code-area">
+            <div>
+              <span>KODE PESANAN</span>
+              <strong>{ticket.ticket_code || code}</strong>
+              <small>Simpan kode ini untuk keperluan konfirmasi pesanan.</small>
+            </div>
+            <div className="ticket-code-symbol" aria-hidden="true">
+              ✓
+            </div>
           </div>
 
-          <div className="my-6 border-t border-gray-100" />
-
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-            <div>
-              <p className="text-xs text-gray-500">Nama Customer</p>
-              <p className="mt-1 font-semibold text-gray-900">
-                {ticket.customer_name || "-"}
-              </p>
+          <div className="detailcard">
+            <div className="datafield">
+              <small>NAMA CUSTOMER</small>
+              <b>{ticket.customer_name || "Pelanggan VANTA"}</b>
             </div>
-
-            <div>
-              <p className="text-xs text-gray-500">Layanan</p>
-              <p className="mt-1 font-semibold text-gray-900">
-                {ticket.service_code || "-"}
-              </p>
+            <div className="datafield">
+              <small>LAYANAN</small>
+              <b>{serviceName(ticket.service_code)}</b>
             </div>
-
-            <div>
-              <p className="text-xs text-gray-500">Tanggal Pesanan</p>
-              <p className="mt-1 font-semibold text-gray-900">
-                {formatDate(ticket.created_at)}
-              </p>
+            <div className="datafield">
+              <small>TANGGAL PESANAN</small>
+              <b>{formatDate(ticket.created_at)}</b>
             </div>
-
-            <div>
-              <p className="text-xs text-gray-500">Estimasi Selesai</p>
-              <p className="mt-1 font-semibold text-gray-900">
-                {formatDate(ticket.estimated_at)}
-              </p>
+            <div className="datafield">
+              <small>ESTIMASI SELESAI</small>
+              <b>{formatDate(ticket.estimated_at)}</b>
             </div>
-
-            <div>
-              <p className="text-xs text-gray-500">Status Pembayaran</p>
-              <p className="mt-1 font-semibold text-gray-900">
-                {ticket.payment_status}
-              </p>
+            <div className="datafield">
+              <small>STATUS PEMBAYARAN</small>
+              <b>{ticket.payment_status || "Belum diketahui"}</b>
             </div>
-
-            <div>
-              <p className="text-xs text-gray-500">Total Pembayaran</p>
-              <p className="mt-1 font-semibold text-gray-900">
-                {formatRupiah(Number(ticket.total_amount))}
-              </p>
+            <div className="datafield">
+              <small>TOTAL PEMBAYARAN</small>
+              <b>{formatRupiah(Number(ticket.total_amount))}</b>
             </div>
           </div>
         </section>
 
-        <section className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-bold text-gray-900">
-            Riwayat Status Pesanan
-          </h2>
-
-          <p className="mt-1 text-sm text-gray-500">
-            Riwayat ini berasal dari catatan perubahan status di database.
+        <section className="ticket-card" style={{ marginTop: 18 }}>
+          <h2>Riwayat Status Pesanan</h2>
+          <p className="muted">
+            Berikut catatan perkembangan pesanan yang diperbarui oleh petugas
+            Laundry UNAI.
           </p>
 
           {events.length === 0 ? (
-            <div className="mt-6 rounded-xl bg-gray-50 p-5 text-center">
-              <p className="font-medium text-gray-700">
-                Belum ada riwayat perubahan status.
-              </p>
-              <p className="mt-1 text-sm text-gray-500">
-                Riwayat akan muncul setelah perubahan status tercatat.
-              </p>
+            <div className="notice">
+              <b>Belum ada riwayat perubahan status.</b>
+              <small>
+                Riwayat perkembangan akan ditampilkan setelah petugas
+                memperbarui status pesanan Anda.
+              </small>
             </div>
           ) : (
-            <div className="mt-6">
-              {events.map((event, index) => (
-                <div
-                  key={event.id}
-                  className="relative flex gap-4 pb-7 last:pb-0"
-                >
-                  <div className="flex flex-col items-center">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-sm font-bold text-blue-700">
-                      {index + 1}
-                    </div>
-
-                    {index !== events.length - 1 && (
-                      <div className="mt-2 h-full min-h-8 w-px bg-gray-200" />
-                    )}
-                  </div>
-
-                  <div className="min-w-0 flex-1 pt-1">
-                    <p className="font-semibold text-gray-900">
-                      {event.status}
-                    </p>
-                    <p className="mt-1 text-xs text-gray-500">
-                      {formatDate(event.changed_at)}
-                    </p>
-                  </div>
+            <div className="timeline">
+              {events.map((event) => (
+                <div className="timelineitem complete" key={event.id}>
+                  <span className="dot" aria-hidden="true" />
+                  <b>{event.status}</b>
+                  <p>{formatDate(event.changed_at)}</p>
                 </div>
               ))}
             </div>
           )}
+
+          <div
+            className="ticket-actions"
+            style={{ marginTop: 18, justifyContent: "flex-end" }}
+          >
+            <button
+              type="button"
+              className="secondary"
+              onClick={refreshHistory}
+              disabled={refreshingHistory}
+              aria-live="polite"
+            >
+              {refreshingHistory
+                ? "Memperbarui riwayat..."
+                : "↻ Perbarui Riwayat"}
+            </button>
+          </div>
+          {historyMessage && (
+            <p
+              className="tiny"
+              role="status"
+              style={{ marginTop: 10, textAlign: "right" }}
+            >
+              {historyMessage}
+            </p>
+          )}
         </section>
 
-        <div className="mt-6 flex justify-end">
-          <button
-            onClick={loadTicket}
-            className="rounded-xl border border-gray-300 bg-white px-5 py-3 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-          >
-            Perbarui Status
-          </button>
+        <div className="ticket-actions" style={{ marginTop: 18 }}>
+          <Link href="/account" className="secondary">
+            ← Kembali ke Akun
+          </Link>
         </div>
-      </div>
+
+        <p className="tiny" style={{ textAlign: "center", marginTop: 20 }}>
+          Halaman ini hanya menampilkan informasi. Perubahan status dan estimasi
+          selesai dilakukan oleh petugas Laundry UNAI.
+        </p>
+      </section>
+
+      <footer className="footer">
+        <span>© 2026 VANTA · LaundryUNAI</span>
+        <span>Layanan informasi laundry</span>
+      </footer>
     </main>
   );
 }

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { configured, supabase } from "@/lib/supabase";
 
 type OrderStatus =
   | "Menunggu Pembayaran"
@@ -190,6 +190,13 @@ export default function AccountPage() {
       }
 
       try {
+        // Pastikan konfigurasi dan session tersedia sebelum membaca tabel.
+        if (!configured) {
+          throw new Error(
+            "Konfigurasi Supabase belum lengkap. Periksa NEXT_PUBLIC_SUPABASE_URL dan NEXT_PUBLIC_SUPABASE_ANON_KEY.",
+          );
+        }
+
         const {
           data: { session },
           error: sessionError,
@@ -197,12 +204,37 @@ export default function AccountPage() {
 
         if (sessionError) throw sessionError;
 
-        if (!session?.user) {
+        console.info("VANTA CUSTOMER AUTH CHECK:", {
+          hasSession: Boolean(session),
+          hasSessionUser: Boolean(session?.user),
+          hasAccessToken: Boolean(session?.access_token),
+          configured,
+        });
+
+        if (!session?.user || !session.access_token) {
           router.replace("/login");
           return;
         }
 
-        const user = session.user;
+        // Validasi token ke Supabase Auth. Ini membantu membedakan session
+        // yang benar-benar valid dari data session lokal yang sudah kedaluwarsa.
+        const {
+          data: { user },
+          error: userError,
+        } = await supabase.auth.getUser();
+
+        if (userError) throw userError;
+
+        if (!user) {
+          router.replace("/login");
+          return;
+        }
+
+        if (user.id !== session.user.id) {
+          throw new Error(
+            "ID pengguna dari session tidak cocok dengan pengguna yang divalidasi Supabase. Silakan keluar lalu login kembali.",
+          );
+        }
 
         // Cek apakah akun ini sebenarnya Staff atau Admin.
         // Akun tersebut tidak boleh masuk ke dashboard pelanggan.
@@ -259,13 +291,44 @@ export default function AccountPage() {
       } catch (error) {
         if (!active) return;
 
-        console.error("Gagal memuat dashboard:", error);
+        const details = error as {
+          message?: string;
+          code?: string;
+          details?: string;
+          hint?: string;
+          name?: string;
+        };
 
-        setErrorMessage(
-          error instanceof Error
+        // Log properti error satu per satu karena sebagian error Supabase
+        // tidak terserialisasi dengan baik jika hanya dicetak sebagai objek.
+        console.error("GAGAL MEMUAT DASHBOARD VANTA:", {
+          name: details?.name ?? (error instanceof Error ? error.name : null),
+          message:
+            details?.message ??
+            (error instanceof Error ? error.message : String(error)),
+          code: details?.code ?? null,
+          details: details?.details ?? null,
+          hint: details?.hint ?? null,
+          configured,
+        });
+
+        const message =
+          details?.message ??
+          (error instanceof Error
             ? error.message
-            : "Gagal mengambil data pelanggan.",
-        );
+            : "Gagal mengambil data pelanggan.");
+
+        if (details?.code === "42501") {
+          setErrorMessage(
+            `Akses database ditolak (42501): ${message}. Periksa session login dan kebijakan RLS Supabase. Jangan memberikan akses tabel tickets kepada role anon.`,
+          );
+        } else if (details?.code === "PGRST301" || details?.code === "401") {
+          setErrorMessage(
+            "Session login tidak valid atau sudah kedaluwarsa. Silakan keluar, lalu login kembali.",
+          );
+        } else {
+          setErrorMessage(message);
+        }
       } finally {
         if (active && !redirecting) setLoading(false);
       }

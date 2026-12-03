@@ -37,6 +37,7 @@ type Order = {
   status: string;
   payment_status: string;
   created_at: string;
+  estimated_at: string | null;
   created_by?: string | null;
   ticket_items?: OrderItem[];
 };
@@ -57,7 +58,7 @@ type Customer = {
 type PaymentProof = {
   id: string;
   payment_id: string;
-  ticket_id: string;
+  ticket_id: string | null;
   storage_path: string;
   status: "pending" | "approved" | "rejected";
   submitted_at: string;
@@ -87,6 +88,25 @@ const dateFormat = (value: string) =>
     timeStyle: "short",
   });
 
+function toLocalDateInput(value: string | null) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function toLocalTimeInput(value: string | null) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  return `${hours}:${minutes}`;
+}
+
 export default function Staff() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -101,16 +121,21 @@ export default function Staff() {
 
   const [staffName, setStaffName] = useState("Petugas VANTA");
   const [staffRole, setStaffRole] = useState("");
+  const [staffAvatarUrl, setStaffAvatarUrl] = useState("");
 
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [customerLoading, setCustomerLoading] = useState(false);
 
   const [paymentProofs, setPaymentProofs] = useState<PaymentProof[]>([]);
   const [proofLoading, setProofLoading] = useState(false);
+  const [proofError, setProofError] = useState("");
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("Semua");
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
+  const [estimateInputs, setEstimateInputs] = useState<
+    Record<string, { date: string; time: string }>
+  >({});
   const [showPermanentDeleteModal, setShowPermanentDeleteModal] =
     useState(false);
   const [permanentDeleteReason, setPermanentDeleteReason] = useState("");
@@ -149,6 +174,7 @@ export default function Staff() {
               status,
               payment_status,
               created_at,
+              estimated_at,
               created_by,
               ticket_items (
                 item_name,
@@ -230,41 +256,26 @@ export default function Staff() {
   // ==========================================
 
   async function loadPaymentProofs() {
-    if (!supabase) return;
-
-    // Simpan client yang sudah dipastikan tersedia agar TypeScript
-    // tetap mengenali nilainya di dalam callback Promise.all/map.
     const client = supabase;
+    if (!client) return;
 
     setProofLoading(true);
+    setProofError("");
 
     try {
+      // Gunakan kolom inti yang sudah dipakai oleh proses unggah bukti.
+      // Kolom metode/tujuan tidak diasumsikan berada di payment_proofs,
+      // karena informasi metode pembayaran tersimpan pada tabel pembayaran.
       const { data: proofs, error } = await client
         .from("payment_proofs")
         .select(
-          `
-          id,
-          payment_id,
-          ticket_id,
-          storage_path,
-          status,
-          submitted_at,
-          rejection_reason,
-          method_type,
-          destination_name,
-          destination_number,
-          destination_bank
-        `,
+          "id,payment_id,ticket_id,storage_path,status,submitted_at,rejection_reason",
         )
         .order("submitted_at", { ascending: false });
 
       if (error) throw error;
 
       const rows = proofs ?? [];
-
-      // payment_proofs lama dapat memiliki ticket_id = NULL.
-      // Jangan kirim NULL ke filter .in() karena dapat membuat query tickets gagal
-      // dan menghentikan seluruh proses pemuatan bukti pembayaran.
       const ticketIds = [
         ...new Set(
           rows
@@ -280,32 +291,50 @@ export default function Staff() {
         total_amount: number | null;
       }[] = [];
 
+      // Detail tiket hanya data pelengkap. Jika pembacaan tiket gagal,
+      // bukti pembayaran tetap ditampilkan agar tidak hilang dari dashboard.
       if (ticketIds.length > 0) {
         const { data, error: ticketError } = await client
           .from("tickets")
           .select("id,customer_name,ticket_code,total_amount")
           .in("id", ticketIds);
 
-        if (ticketError) throw ticketError;
-
-        tickets = data ?? [];
+        if (ticketError) {
+          console.error(
+            "Detail tiket bukti pembayaran tidak dapat dimuat:",
+            ticketError,
+          );
+        } else {
+          tickets = data ?? [];
+        }
       }
 
       const enriched = await Promise.all(
         rows.map(async (proof) => {
+          let imageUrl: string | undefined;
+
           const { data: imageData, error: imageError } = await client.storage
             .from("payment-proofs")
-            .createSignedUrl(proof.storage_path, 300);
+            .createSignedUrl(proof.storage_path, 900);
 
           if (imageError) {
-            console.error("Gagal membuat URL bukti:", imageError);
+            console.error(
+              `Gagal membuat URL bukti pembayaran ${proof.id}:`,
+              imageError,
+            );
+          } else {
+            imageUrl = imageData?.signedUrl;
           }
 
           const ticket = tickets.find((item) => item.id === proof.ticket_id);
 
           return {
             ...proof,
-            image_url: imageData?.signedUrl,
+            method_type: null,
+            destination_name: null,
+            destination_number: null,
+            destination_bank: null,
+            image_url: imageUrl,
             customer_name: ticket?.customer_name ?? "Pelanggan",
             ticket_code: ticket?.ticket_code ?? null,
             total_amount: Number(ticket?.total_amount ?? 0),
@@ -315,13 +344,21 @@ export default function Staff() {
 
       setPaymentProofs(enriched);
     } catch (error) {
-      console.error(error);
-
-      setMessage(
-        error instanceof Error
-          ? `Gagal mengambil bukti pembayaran: ${error.message}`
-          : "Gagal mengambil bukti pembayaran.",
+      console.error("Gagal mengambil bukti pembayaran:", error);
+      const details = error as {
+        message?: string;
+        code?: string;
+        hint?: string;
+      };
+      const readable =
+        details?.message ??
+        (error instanceof Error
+          ? error.message
+          : "Gagal mengambil bukti pembayaran.");
+      setProofError(
+        details?.code ? `${readable} (Kode: ${details.code})` : readable,
       );
+      setPaymentProofs([]);
     } finally {
       setProofLoading(false);
     }
@@ -379,6 +416,20 @@ export default function Staff() {
     );
 
     setStaffRole(profile.role || "staff");
+
+    const avatarPath =
+      typeof user.user_metadata?.avatar_path === "string"
+        ? user.user_metadata.avatar_path
+        : "";
+    if (avatarPath) {
+      const { data: avatarData } = supabase.storage
+        .from("avatars")
+        .getPublicUrl(avatarPath);
+      setStaffAvatarUrl(avatarData.publicUrl);
+    } else {
+      setStaffAvatarUrl("");
+    }
+
     setLoggedIn(true);
 
     await Promise.all([loadDashboard(), loadCustomers(), loadPaymentProofs()]);
@@ -673,6 +724,159 @@ export default function Staff() {
         error instanceof Error
           ? `Gagal memperbarui status: ${error.message}`
           : "Gagal memperbarui status.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  // ==========================================
+  // UPDATE ESTIMATED COMPLETION
+  // ==========================================
+
+  function changeEstimateInput(
+    id: string,
+    field: "date" | "time",
+    value: string,
+    currentEstimate: string | null,
+  ) {
+    setEstimateInputs((current) => {
+      const existing = current[id] ?? {
+        date: toLocalDateInput(currentEstimate),
+        time: toLocalTimeInput(currentEstimate),
+      };
+      return {
+        ...current,
+        [id]: {
+          ...existing,
+          [field]: value,
+        },
+      };
+    });
+  }
+
+  async function updateEstimatedCompletion(
+    id: string,
+    currentEstimate: string | null,
+  ) {
+    if (!supabase) return;
+
+    const order = orders.find((entry) => entry.id === id);
+    if (!order) {
+      setMessage("Pesanan tidak ditemukan.");
+      return;
+    }
+
+    if (order.status === "Dibatalkan") {
+      setMessage("Estimasi tidak dapat diubah untuk pesanan yang dibatalkan.");
+      return;
+    }
+
+    const values = estimateInputs[id] ?? {
+      date: toLocalDateInput(currentEstimate),
+      time: toLocalTimeInput(currentEstimate),
+    };
+
+    if (!values.date || !values.time) {
+      setMessage("Tanggal dan jam estimasi selesai wajib diisi.");
+      return;
+    }
+
+    const estimatedDate = new Date(`${values.date}T${values.time}:00`);
+    if (Number.isNaN(estimatedDate.getTime())) {
+      setMessage("Tanggal atau jam estimasi tidak valid.");
+      return;
+    }
+
+    if (estimatedDate.getTime() <= Date.now()) {
+      setMessage("Estimasi selesai harus berada pada waktu mendatang.");
+      return;
+    }
+
+    setSubmitting(true);
+    setMessage("");
+
+    try {
+      const { error } = await supabase
+        .from("tickets")
+        .update({
+          estimated_at: estimatedDate.toISOString(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", id)
+        .select("id")
+        .single();
+
+      if (error) throw error;
+
+      setMessage(
+        `Estimasi selesai ${order.ticket_code ?? "pesanan"} berhasil diperbarui.`,
+      );
+
+      setEstimateInputs((current) => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
+
+      await loadDashboard();
+    } catch (error) {
+      console.error("Gagal memperbarui estimasi selesai:", error);
+      setMessage(
+        error instanceof Error
+          ? `Gagal memperbarui estimasi selesai: ${error.message}`
+          : "Gagal memperbarui estimasi selesai.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function clearEstimatedCompletion(id: string) {
+    if (!supabase) return;
+
+    const order = orders.find((entry) => entry.id === id);
+    if (!order) return;
+
+    if (order.status === "Dibatalkan") {
+      setMessage("Estimasi tidak dapat diubah untuk pesanan yang dibatalkan.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Hapus estimasi selesai untuk ${order.ticket_code ?? "pesanan ini"}?`,
+    );
+    if (!confirmed) return;
+
+    setSubmitting(true);
+    setMessage("");
+
+    try {
+      const { error } = await supabase
+        .from("tickets")
+        .update({
+          estimated_at: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", id)
+        .select("id")
+        .single();
+
+      if (error) throw error;
+
+      setEstimateInputs((current) => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
+      setMessage("Estimasi selesai berhasil dikosongkan.");
+      await loadDashboard();
+    } catch (error) {
+      console.error("Gagal menghapus estimasi selesai:", error);
+      setMessage(
+        error instanceof Error
+          ? `Gagal menghapus estimasi: ${error.message}`
+          : "Gagal menghapus estimasi selesai.",
       );
     } finally {
       setSubmitting(false);
@@ -1018,7 +1222,22 @@ export default function Staff() {
 
         <div className="sidebar-bottom">
           <div className="sidebar-user">
-            <div className="user-avatar">P</div>
+            <div className="user-avatar">
+              {staffAvatarUrl ? (
+                <img
+                  src={staffAvatarUrl}
+                  alt="Foto profil Staff"
+                  style={{
+                    width: "100%",
+                    height: "100%",
+                    objectFit: "cover",
+                    borderRadius: "50%",
+                  }}
+                />
+              ) : (
+                staffName.charAt(0).toUpperCase()
+              )}
+            </div>
 
             <div>
               <b>{staffName}</b>
@@ -1540,6 +1759,7 @@ export default function Staff() {
                       <th>BERAT</th>
                       <th>TOTAL</th>
                       <th>STATUS CUCIAN</th>
+                      <th>ESTIMASI SELESAI</th>
                       <th>PEMBAYARAN</th>
                       <th>AKSI</th>
                     </tr>
@@ -1611,6 +1831,118 @@ export default function Staff() {
                               </option>
                             ))}
                           </select>
+                        </td>
+
+                        <td>
+                          <div
+                            style={{
+                              display: "grid",
+                              gap: 7,
+                              minWidth: 190,
+                            }}
+                          >
+                            <small style={{ color: "#64748b" }}>
+                              Saat ini:{" "}
+                              {order.estimated_at
+                                ? dateFormat(order.estimated_at)
+                                : "Belum ditentukan"}
+                            </small>
+                            <input
+                              type="date"
+                              aria-label={`Tanggal estimasi selesai ${order.ticket_code ?? order.id}`}
+                              value={
+                                estimateInputs[order.id]?.date ??
+                                toLocalDateInput(order.estimated_at)
+                              }
+                              onChange={(event) =>
+                                changeEstimateInput(
+                                  order.id,
+                                  "date",
+                                  event.target.value,
+                                  order.estimated_at,
+                                )
+                              }
+                              disabled={
+                                submitting || order.status === "Dibatalkan"
+                              }
+                              style={{
+                                width: "100%",
+                                minWidth: 0,
+                                boxSizing: "border-box",
+                                padding: "8px",
+                                border: "1px solid #cbd5e1",
+                                borderRadius: 8,
+                                font: "inherit",
+                              }}
+                            />
+                            <input
+                              type="time"
+                              aria-label={`Jam estimasi selesai ${order.ticket_code ?? order.id}`}
+                              value={
+                                estimateInputs[order.id]?.time ??
+                                toLocalTimeInput(order.estimated_at)
+                              }
+                              onChange={(event) =>
+                                changeEstimateInput(
+                                  order.id,
+                                  "time",
+                                  event.target.value,
+                                  order.estimated_at,
+                                )
+                              }
+                              disabled={
+                                submitting || order.status === "Dibatalkan"
+                              }
+                              style={{
+                                width: "100%",
+                                minWidth: 0,
+                                boxSizing: "border-box",
+                                padding: "8px",
+                                border: "1px solid #cbd5e1",
+                                borderRadius: 8,
+                                font: "inherit",
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="primary"
+                              disabled={
+                                submitting ||
+                                order.status === "Dibatalkan" ||
+                                !(
+                                  estimateInputs[order.id]?.date ??
+                                  toLocalDateInput(order.estimated_at)
+                                ) ||
+                                !(
+                                  estimateInputs[order.id]?.time ??
+                                  toLocalTimeInput(order.estimated_at)
+                                )
+                              }
+                              onClick={() =>
+                                void updateEstimatedCompletion(
+                                  order.id,
+                                  order.estimated_at,
+                                )
+                              }
+                              style={{ whiteSpace: "nowrap" }}
+                            >
+                              Simpan estimasi
+                            </button>
+                            {order.estimated_at && (
+                              <button
+                                type="button"
+                                className="secondary"
+                                disabled={
+                                  submitting || order.status === "Dibatalkan"
+                                }
+                                onClick={() =>
+                                  void clearEstimatedCompletion(order.id)
+                                }
+                              >
+                                Hapus estimasi
+                              </button>
+                            )}
+                          </div>
                         </td>
 
                         <td>
@@ -1709,6 +2041,17 @@ export default function Staff() {
               {pendingProofCount} bukti menunggu pemeriksaan
             </div>
 
+            {proofError && (
+              <div className="empty-orders" role="alert">
+                <b>Bukti pembayaran gagal dimuat</b>
+                <p>{proofError}</p>
+                <p>
+                  Periksa izin SELECT pada payment_proofs dan izin membaca objek
+                  pada bucket payment-proofs.
+                </p>
+              </div>
+            )}
+
             {proofLoading ? (
               <p className="muted">Memuat bukti pembayaran...</p>
             ) : paymentProofs.length === 0 ? (
@@ -1778,7 +2121,10 @@ export default function Staff() {
                               <small>Lihat gambar</small>
                             </a>
                           ) : (
-                            <small>Gambar tidak tersedia</small>
+                            <small>
+                              Gambar tidak dapat dibuka. Periksa Storage Policy
+                              bucket payment-proofs.
+                            </small>
                           )}
                         </td>
 
