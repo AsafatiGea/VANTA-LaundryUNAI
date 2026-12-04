@@ -2,36 +2,176 @@
   --taend-black: #000000;
   --taend-white: #FFFFFF;
   --taend-gold: #D4AF37;
+  --taend-text-primary: var(--taend-white);
+  --taend-text-secondary: rgba(255, 255, 255, 0.72);
+  --taend-text-muted: rgba(255, 255, 255, 0.52);
+  --taend-line-subtle: rgba(255, 255, 255, 0.14);
+  --taend-line-control: rgba(255, 255, 255, 0.28);
   color-scheme: dark;
 }
 
 html,
 body {
   min-height: 100%;
-  background-color: var(--taend-black) !important;
-  color: var(--taend-white) !important;
+  background: var(--taend-black) !important;
+  color: var(--taend-text-primary) !important;
 }
 
-/* Enforce the official palette across page CSS, CSS modules, and inline styles. */
+body {
+  font-family: "DM Sans", "Plus Jakarta Sans", sans-serif;
+  line-height: 1.55;
+}
+
+/* Keep legacy and inline styles inside the black, white, and gold palette. */
 *,
 *::before,
 *::after {
-  color: var(--taend-white) !important;
   background-color: var(--taend-black) !important;
   background-image: none !important;
-  border-color: var(--taend-gold) !important;
-  text-shadow: none;
+  border-color: transparent !important;
+  color: var(--taend-text-primary) !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
 }
 
-::placeholder {
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+strong,
+b,
+th {
   color: var(--taend-white) !important;
+}
+
+p,
+small,
+label,
+figcaption,
+.muted,
+.tiny,
+[class*="hint"],
+[class*="caption"],
+[class*="description"],
+[class*="secondary-text"] {
+  color: var(--taend-text-secondary) !important;
+}
+
+small,
+.tiny,
+[class*="hint"],
+[class*="caption"] {
+  color: var(--taend-text-muted) !important;
+}
+
+/* Cards use spacing and restrained white separators instead of gold frames. */
+:where(
+  .staffcard,
+  .detailcard,
+  .lookup-panel,
+  .staff-stat-card,
+  .staff-section-card,
+  .staff-login-card,
+  .ticket-card,
+  .auth-card,
+  .register-card,
+  .tracking-card,
+  .scan-card,
+  .account-panel,
+  .account-profile-panel,
+  .admin-stat,
+  .admin-panel,
+  .services-form-panel,
+  .services-table-panel,
+  .payments-panel,
+  .admin-users-panel,
+  .vanta-settings-panel,
+  .vanta-reports-chart-panel,
+  .vanta-reports-card,
+  .account-settings-card,
+  .notification-panel,
+  .payment-main-card
+) {
+  border-color: var(--taend-line-subtle) !important;
+  box-shadow: none !important;
+}
+
+input,
+select,
+textarea {
+  color: var(--taend-white) !important;
+  background: var(--taend-black) !important;
+  border-color: var(--taend-line-control) !important;
+  box-shadow: none !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--taend-text-muted) !important;
   opacity: 1;
 }
 
-::selection {
+input:focus,
+select:focus,
+textarea:focus,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  border-color: var(--taend-gold) !important;
+  outline: 2px solid rgba(212, 175, 55, 0.26) !important;
+  outline-offset: 1px;
+}
+
+button,
+[role="button"] {
   color: var(--taend-white) !important;
-  background-color: var(--taend-black) !important;
-  outline: 1px solid var(--taend-gold);
+  background: var(--taend-black) !important;
+  box-shadow: none !important;
+}
+
+.primary,
+.auth-submit,
+.scan-primary,
+.admin-primary-button,
+.account-settings-primary,
+.goldButton,
+[data-variant="primary"] {
+  border-color: var(--taend-gold) !important;
+  color: var(--taend-white) !important;
+}
+
+.secondary,
+.outlineButton,
+.account-settings-secondary,
+[data-variant="secondary"] {
+  border-color: var(--taend-line-control) !important;
+  color: var(--taend-text-secondary) !important;
+}
+
+.remove-item,
+[data-variant="danger"] {
+  border-color: var(--taend-gold) !important;
+  border-style: dashed !important;
+  color: var(--taend-white) !important;
+}
+
+button:hover:not(:disabled),
+[role="button"]:hover,
+a:hover {
+  color: var(--taend-gold) !important;
+}
+
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled,
+[aria-disabled="true"] {
+  color: var(--taend-text-muted) !important;
+  border-color: transparent !important;
+  opacity: 0.58;
+  cursor: not-allowed;
 }
 
 :focus-visible {
@@ -39,32 +179,79 @@ body {
   outline-offset: 2px;
 }
 
-:disabled,
-[aria-disabled="true"] {
+:where(
+  .sidebar-link.active,
+  .admin-menu a.active,
+  .vanta-settings-nav a.active,
+  .vanta-reports-sidebar nav a.active,
+  .vanta-admin-nav a.active
+) {
+  color: var(--taend-gold) !important;
+  border-color: transparent !important;
+  border-left: 2px solid var(--taend-gold) !important;
+}
+
+:where(.admin-menu a:hover:not(.active), .vanta-settings-nav a:hover:not(.active), .vanta-reports-sidebar nav a:hover:not(.active), .vanta-admin-nav a:hover:not(.active), .sidebar-link:hover:not(.active)) {
   color: var(--taend-white) !important;
-  opacity: 0.65;
+  border-left: 2px solid var(--taend-line-subtle) !important;
 }
 
-svg,
-svg * {
-  color: var(--taend-white) !important;
-  fill: var(--taend-white) !important;
-  stroke: var(--taend-white) !important;
-}
-
-svg [stroke],
-svg [fill] {
-  stroke: var(--taend-white) !important;
-  fill: var(--taend-white) !important;
-}
-
-/* Keep data visible while preserving the existing chart geometry. */
+.logo::after,
+.home-eyebrow-dot,
+.section-eyebrow,
+.home-eyebrow,
+.visualStatus,
+.ticket-status-badge,
+.tracking-live-badge,
 .admin-chart-bar,
 .vanta-reports-bar,
 .vanta-reports-progress span,
-.vanta-reports-status-heading i,
-.admin-chart-line,
-.admin-chart-dot {
+.vanta-reports-status-heading i {
+  color: var(--taend-gold) !important;
+}
+
+.home-eyebrow-dot {
   background-color: var(--taend-gold) !important;
-  border-color: var(--taend-gold) !important;
+}
+
+.admin-chart-bar,
+.vanta-reports-bar,
+.vanta-reports-progress span,
+.vanta-reports-status-heading i {
+  background-color: var(--taend-gold) !important;
+}
+
+[style*="position: fixed"][style*="inset"] {
+  background-color: rgba(0, 0, 0, 0.72) !important;
+}
+
+hr,
+tr + tr td,
+tr + tr th,
+.sidebar-bottom,
+.admin-sidebar-bottom,
+.vanta-settings-sidebar-bottom,
+.vanta-reports-sidebar,
+.staff-topbar,
+.admin-sidebar,
+.vanta-settings-sidebar,
+.vanta-admin-sidebar,
+.staff-sidebar {
+  border-color: var(--taend-line-subtle) !important;
+}
+
+::selection {
+  color: var(--taend-white) !important;
+  background-color: rgba(212, 175, 55, 0.28) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

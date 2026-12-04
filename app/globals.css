@@ -3,19 +3,19 @@
 
 :root {
   --primary: var(--taend-gold, #D4AF37);
-  --primary-dark: var(--taend-gold, #D4AF37);
+  --primary-dark: var(--taend-white, #FFFFFF);
   --primary-soft: var(--taend-black, #000000);
   --accent: var(--taend-gold, #D4AF37);
   --ink: var(--taend-white, #FFFFFF);
-  --muted: var(--taend-white, #FFFFFF);
-  --line: var(--taend-gold, #D4AF37);
+  --muted: var(--taend-text-secondary, rgba(255, 255, 255, 0.72));
+  --line: var(--taend-line-subtle, rgba(255, 255, 255, 0.14));
   --paper: var(--taend-black, #000000);
   --white: var(--taend-white, #FFFFFF);
-  --success: var(--taend-gold, #D4AF37);
+  --success: var(--taend-white, #FFFFFF);
   --success-soft: var(--taend-black, #000000);
   --warning: var(--taend-gold, #D4AF37);
   --warning-soft: var(--taend-black, #000000);
-  --danger: var(--taend-gold, #D4AF37);
+  --danger: var(--taend-white, #FFFFFF);
   --danger-soft: var(--taend-black, #000000);
   --radius-sm: 8px;
   --radius-md: 12px;
