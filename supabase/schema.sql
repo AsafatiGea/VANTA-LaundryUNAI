@@ -47,15 +47,78 @@ create table if not exists public.notification_preferences (
  check ((whatsapp_opt_in = false) or (phone is not null and consent_at is not null))
 );
 
+-- Live Chat: tabel/izin untuk integrasi User dan Staff.
+-- CREATE TABLE IF NOT EXISTS menjaga kompatibilitas dengan tabel chat yang sudah ada.
+create table if not exists public.chat_conversations (
+ id uuid primary key default gen_random_uuid(),
+ user_id uuid not null references auth.users(id) on delete cascade,
+ subject text,
+ status text not null default 'open',
+ created_at timestamptz not null default now(),
+ updated_at timestamptz not null default now(),
+ last_message_at timestamptz not null default now()
+);
+
+create table if not exists public.chat_messages (
+ id uuid primary key default gen_random_uuid(),
+ conversation_id uuid not null references public.chat_conversations(id) on delete cascade,
+ sender_id uuid not null references auth.users(id) on delete cascade,
+ sender_role text not null check (sender_role in ('user','staff','admin')),
+ message_type text not null default 'text',
+ content text,
+ is_read boolean not null default false,
+ read_at timestamptz,
+ created_at timestamptz not null default now()
+);
+
+create table if not exists public.chat_attachments (
+ id uuid primary key default gen_random_uuid(),
+ conversation_id uuid not null references public.chat_conversations(id) on delete cascade,
+ message_id uuid not null references public.chat_messages(id) on delete cascade,
+ uploaded_by uuid not null references auth.users(id) on delete cascade,
+ file_name text not null,
+ storage_path text not null,
+ mime_type text,
+ file_size bigint,
+ created_at timestamptz not null default now()
+);
+
+create table if not exists public.chat_conversation_hides (
+ conversation_id uuid not null references public.chat_conversations(id) on delete cascade,
+ user_id uuid not null references auth.users(id) on delete cascade,
+ hidden_at timestamptz not null default now(),
+ primary key (conversation_id,user_id)
+);
+
+create index if not exists chat_conversations_user_last_idx
+ on public.chat_conversations(user_id,last_message_at desc);
+create index if not exists chat_messages_conversation_created_idx
+ on public.chat_messages(conversation_id,created_at);
+create index if not exists chat_attachments_message_idx
+ on public.chat_attachments(message_id);
+
 alter table public.staff_profiles enable row level security;
 alter table public.tickets enable row level security;
 alter table public.ticket_events enable row level security;
 alter table public.feedback enable row level security;
 alter table public.notification_preferences enable row level security;
+alter table public.chat_conversations enable row level security;
+alter table public.chat_messages enable row level security;
+alter table public.chat_attachments enable row level security;
+alter table public.chat_conversation_hides enable row level security;
 
 create or replace function public.is_vanta_staff()
 returns boolean language sql stable security definer set search_path=public
 as $$ select exists(select 1 from public.staff_profiles s where s.user_id=auth.uid()); $$;
+
+create or replace function public.is_chat_conversation_participant(p_conversation_id uuid)
+returns boolean language sql stable security definer set search_path=public
+as $$
+ select public.is_vanta_staff() or exists (
+   select 1 from public.chat_conversations c
+   where c.id=p_conversation_id and c.user_id=auth.uid()
+ );
+$$;
 
 drop policy if exists "staff can read own profile" on public.staff_profiles;
 create policy "staff can read own profile" on public.staff_profiles for select to authenticated using (user_id=auth.uid());
@@ -74,38 +137,112 @@ create policy "public submit feedback" on public.feedback for insert to anon, au
 drop policy if exists "staff read preferences" on public.notification_preferences;
 create policy "staff read preferences" on public.notification_preferences for select to authenticated using (public.is_vanta_staff());
 
--- Publik hanya dapat meminta status untuk satu kode tiket; tidak dapat membaca tabel.
-create or replace function public.public_ticket_status(p_ticket_code text)
-returns table(ticket_code text, created_at timestamptz, estimated_at timestamptz, status text)
-language sql security definer set search_path=public
-as $$
- select t.ticket_code,t.created_at,t.estimated_at,t.status
- from public.tickets t where t.ticket_code=upper(trim(p_ticket_code)) limit 1;
-$$;
-revoke all on function public.public_ticket_status(text) from public;
-grant execute on function public.public_ticket_status(text) to anon, authenticated;
+-- Percakapan: pemilik dapat membuka/membuat/mengubah, Staff/Admin dapat melihat semua.
+drop policy if exists "chat users own conversations" on public.chat_conversations;
+create policy "chat users own conversations" on public.chat_conversations
+ for select to authenticated
+ using (user_id=auth.uid() or public.is_vanta_staff());
+drop policy if exists "chat users create conversations" on public.chat_conversations;
+create policy "chat users create conversations" on public.chat_conversations
+ for insert to authenticated
+ with check (user_id=auth.uid());
+drop policy if exists "chat participants update conversations" on public.chat_conversations;
+create policy "chat participants update conversations" on public.chat_conversations
+ for update to authenticated
+ using (user_id=auth.uid() or public.is_vanta_staff())
+ with check (user_id=auth.uid() or public.is_vanta_staff());
 
--- Status update hanya melalui fungsi yang memeriksa role staf dan menulis audit event.
-create or replace function public.staff_update_ticket_status(p_ticket_id uuid,p_status text)
-returns void language plpgsql security definer set search_path=public
-as $$
+-- Pesan: hanya peserta percakapan yang dapat membaca atau mengirim.
+drop policy if exists "chat participants read messages" on public.chat_messages;
+create policy "chat participants read messages" on public.chat_messages
+ for select to authenticated
+ using (public.is_chat_conversation_participant(conversation_id));
+drop policy if exists "chat participants insert messages" on public.chat_messages;
+create policy "chat participants insert messages" on public.chat_messages
+ for insert to authenticated
+ with check (
+   sender_id=auth.uid()
+   and public.is_chat_conversation_participant(conversation_id)
+   and (
+     (sender_role='user' and not public.is_vanta_staff())
+     or (sender_role in ('staff','admin') and public.is_vanta_staff())
+   )
+ );
+drop policy if exists "chat participants update messages" on public.chat_messages;
+create policy "chat participants update messages" on public.chat_messages
+ for update to authenticated
+ using (public.is_chat_conversation_participant(conversation_id))
+ with check (public.is_chat_conversation_participant(conversation_id));
+
+-- Lampiran mengikuti hak akses percakapan.
+drop policy if exists "chat participants read attachments" on public.chat_attachments;
+create policy "chat participants read attachments" on public.chat_attachments
+ for select to authenticated
+ using (public.is_chat_conversation_participant(conversation_id));
+drop policy if exists "chat participants insert attachments" on public.chat_attachments;
+create policy "chat participants insert attachments" on public.chat_attachments
+ for insert to authenticated
+ with check (
+   uploaded_by=auth.uid()
+   and public.is_chat_conversation_participant(conversation_id)
+ );
+
+-- Penyembunyian percakapan bersifat per akun.
+drop policy if exists "chat users manage hides" on public.chat_conversation_hides;
+create policy "chat users manage hides" on public.chat_conversation_hides
+ for all to authenticated
+ using (user_id=auth.uid())
+ with check (user_id=auth.uid());
+
+alter table public.chat_messages replica identity full;
+
+-- Aktifkan Realtime untuk tabel yang dipakai Live Chat.
+do $$
 begin
- if not public.is_vanta_staff() then raise exception 'Akses petugas diperlukan'; end if;
- if p_status not in ('Diterima','Diproses','Selesai','Diambil') then raise exception 'Status tidak valid'; end if;
- update public.tickets set status=p_status,updated_at=now() where id=p_ticket_id;
- if not found then raise exception 'Tiket tidak ditemukan'; end if;
- insert into public.ticket_events(ticket_id,status,changed_by) values(p_ticket_id,p_status,auth.uid());
-end; $$;
-revoke all on function public.staff_update_ticket_status(uuid,text) from public;
-grant execute on function public.staff_update_ticket_status(uuid,text) to authenticated;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname='supabase_realtime'
+      and schemaname='public'
+      and tablename='chat_conversations'
+  ) then
+    alter publication supabase_realtime add table public.chat_conversations;
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname='supabase_realtime'
+      and schemaname='public'
+      and tablename='chat_messages'
+  ) then
+    alter publication supabase_realtime add table public.chat_messages;
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname='supabase_realtime'
+      and schemaname='public'
+      and tablename='chat_attachments'
+  ) then
+    alter publication supabase_realtime add table public.chat_attachments;
+  end if;
+end $$;
 
--- Jangan memberi hak akses langsung ke anon pada tabel operasional.
-revoke all on public.tickets,public.ticket_events,public.notification_preferences,public.staff_profiles from anon;
-grant select,insert,update on public.tickets to authenticated;
-grant select on public.ticket_events,public.staff_profiles,public.notification_preferences to authenticated;
-grant insert on public.feedback to anon,authenticated;
-grant select on public.feedback to authenticated;
+-- Bucket lampiran Live Chat (struktur UI lama dipertahankan).
+insert into storage.buckets (id,name,public)
+values ('chat-attachments','chat-attachments',false)
+on conflict (id) do nothing;
 
--- Setelah membuat user melalui Authentication > Users, admin menjalankan:
--- insert into public.staff_profiles(user_id,display_name,role)
--- select id,'Nama Petugas','admin' from auth.users where email='EMAIL_PETUGAS';
+drop policy if exists "chat participants read attachments bucket" on storage.objects;
+create policy "chat participants read attachments bucket" on storage.objects
+ for select to authenticated
+ using (
+   bucket_id='chat-attachments'
+   and public.is_chat_conversation_participant((storage.foldername(name))[1]::uuid)
+ );
+
+drop policy if exists "chat participants upload attachments bucket" on storage.objects;
+create policy "chat participants upload attachments bucket" on storage.objects
+ for insert to authenticated
+ with check (
+   bucket_id='chat-attachments'
+   and public.is_chat_conversation_participant((storage.foldername(name))[1]::uuid)
+ );
+```

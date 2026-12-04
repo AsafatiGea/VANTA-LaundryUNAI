@@ -64,7 +64,13 @@ export async function getChatRole(): Promise<ChatRole> {
     .eq("user_id", user.id)
     .maybeSingle();
 
-  if (error) throw error;
+  if (error) {
+    // Tidak ada baris staff_profiles untuk pelanggan biasa.
+    if (error.code === "PGRST116" || error.code === "PGRST301") {
+      return "user";
+    }
+    throw error;
+  }
 
   if (data?.role === "admin") return "admin";
   if (data?.role === "staff") return "staff";

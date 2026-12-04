@@ -19,9 +19,7 @@ type Props = {
 };
 
 export default function ChatWindow({ onClose }: Props) {
-  const [conversation, setConversation] = useState<ChatConversation | null>(
-    null,
-  );
+  const [conversation, setConversation] = useState<ChatConversation | null>(null);
   const [messages, setMessages] = useState<ChatMessageType[]>([]);
   const [currentUserId, setCurrentUserId] = useState("");
   const [message, setMessage] = useState("");
@@ -38,8 +36,7 @@ export default function ChatWindow({ onClose }: Props) {
 
   useEffect(() => {
     let active = true;
-    let channel: ReturnType<NonNullable<typeof supabase>["channel"]> | null =
-      null;
+    let channel: ReturnType<NonNullable<typeof supabase>["channel"]> | null = null;
 
     async function initialize() {
       try {
@@ -53,19 +50,25 @@ export default function ChatWindow({ onClose }: Props) {
 
         const rows = await getConversationMessages(chat.id);
         if (!active) return;
-
         setMessages(rows);
 
-        await markConversationAsRead(chat.id, user.id);
+        // Kegagalan read receipt tidak boleh menggagalkan pembukaan jendela chat.
+        try {
+          await markConversationAsRead(chat.id, user.id);
+        } catch (readError) {
+          console.error("Status pesan dibaca belum dapat diperbarui:", readError);
+        }
 
         channel = subscribeToConversation(chat.id, () => {
-          void loadMessages(chat.id).catch((err) => {
-            console.error("Gagal memuat pesan terbaru:", err);
+          void loadMessages(chat.id).catch((loadError) => {
+            console.error("Gagal memuat pesan terbaru:", loadError);
           });
         });
-      } catch (err) {
+      } catch (initError) {
         setError(
-          err instanceof Error ? err.message : "Gagal membuka percakapan.",
+          initError instanceof Error
+            ? initError.message
+            : "Gagal membuka percakapan.",
         );
       } finally {
         if (active) setLoading(false);
@@ -98,8 +101,10 @@ export default function ChatWindow({ onClose }: Props) {
       await sendChatMessage(conversation.id, message);
       setMessage("");
       await loadMessages(conversation.id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Pesan gagal dikirim.");
+    } catch (sendError) {
+      setError(
+        sendError instanceof Error ? sendError.message : "Pesan gagal dikirim.",
+      );
     } finally {
       setSending(false);
     }
@@ -112,7 +117,6 @@ export default function ChatWindow({ onClose }: Props) {
           <strong>VANTA Customer Care</strong>
           <span>Tim layanan pelanggan</span>
         </div>
-
         <button type="button" onClick={onClose} aria-label="Tutup chat">
           ×
         </button>
@@ -121,8 +125,10 @@ export default function ChatWindow({ onClose }: Props) {
       <div className="vanta-chat-body">
         {loading ? (
           <p className="vanta-chat-info">Menghubungkan percakapan...</p>
-        ) : error && !conversation ? (
-          <p className="vanta-chat-error">{error}</p>
+        ) : !conversation ? (
+          <p className="vanta-chat-error">
+            {error || "Percakapan belum dapat dibuka."}
+          </p>
         ) : (
           <>
             <div className="vanta-chat-welcome">
@@ -143,7 +149,9 @@ export default function ChatWindow({ onClose }: Props) {
         )}
       </div>
 
-      {error && conversation && <p className="vanta-chat-error">{error}</p>}
+      {error && conversation && (
+        <p className="vanta-chat-error">{error}</p>
+      )}
 
       <form className="vanta-chat-compose" onSubmit={handleSend}>
         <input
@@ -153,7 +161,6 @@ export default function ChatWindow({ onClose }: Props) {
           aria-label="Tulis pesan"
           disabled={loading || sending || !conversation}
         />
-
         <button
           type="submit"
           disabled={loading || sending || !message.trim() || !conversation}

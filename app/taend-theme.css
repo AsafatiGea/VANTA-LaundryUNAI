@@ -1,0 +1,70 @@
+:root {
+  --taend-black: #000000;
+  --taend-white: #FFFFFF;
+  --taend-gold: #D4AF37;
+  color-scheme: dark;
+}
+
+html,
+body {
+  min-height: 100%;
+  background-color: var(--taend-black) !important;
+  color: var(--taend-white) !important;
+}
+
+/* Enforce the official palette across page CSS, CSS modules, and inline styles. */
+*,
+*::before,
+*::after {
+  color: var(--taend-white) !important;
+  background-color: var(--taend-black) !important;
+  background-image: none !important;
+  border-color: var(--taend-gold) !important;
+  text-shadow: none;
+}
+
+::placeholder {
+  color: var(--taend-white) !important;
+  opacity: 1;
+}
+
+::selection {
+  color: var(--taend-white) !important;
+  background-color: var(--taend-black) !important;
+  outline: 1px solid var(--taend-gold);
+}
+
+:focus-visible {
+  outline: 2px solid var(--taend-gold) !important;
+  outline-offset: 2px;
+}
+
+:disabled,
+[aria-disabled="true"] {
+  color: var(--taend-white) !important;
+  opacity: 0.65;
+}
+
+svg,
+svg * {
+  color: var(--taend-white) !important;
+  fill: var(--taend-white) !important;
+  stroke: var(--taend-white) !important;
+}
+
+svg [stroke],
+svg [fill] {
+  stroke: var(--taend-white) !important;
+  fill: var(--taend-white) !important;
+}
+
+/* Keep data visible while preserving the existing chart geometry. */
+.admin-chart-bar,
+.vanta-reports-bar,
+.vanta-reports-progress span,
+.vanta-reports-status-heading i,
+.admin-chart-line,
+.admin-chart-dot {
+  background-color: var(--taend-gold) !important;
+  border-color: var(--taend-gold) !important;
+}

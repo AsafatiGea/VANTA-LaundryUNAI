@@ -3,15 +3,15 @@
 }
 
 .page {
-  --black: #111111;
-  --black-soft: #1c1b19;
-  --gold: #c7a45b;
-  --gold-light: #ead9ae;
-  --white: #ffffff;
-  --paper: #f7f6f2;
-  --ink: #1a1a18;
-  --muted: #77756e;
-  --line: #e8e5dc;
+  --black: var(--taend-black, #000000);
+  --black-soft: var(--taend-black, #000000);
+  --gold: var(--taend-gold, #D4AF37);
+  --gold-light: var(--taend-gold, #D4AF37);
+  --white: var(--taend-white, #FFFFFF);
+  --paper: var(--taend-black, #000000);
+  --ink: var(--taend-white, #FFFFFF);
+  --muted: var(--taend-white, #FFFFFF);
+  --line: var(--taend-gold, #D4AF37);
   min-height: 100vh;
   overflow: hidden;
   color: var(--ink);

@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { configured, supabase } from "@/lib/supabase";
-import ChatWidget from "@/components/chat/ChatWidget";
 
 type OrderStatus =
   | "Menunggu Pembayaran"
@@ -1130,9 +1129,6 @@ export default function AccountPage() {
           </section>
         </div>
       )}
-
-      {/* Floating Live Chat untuk pelanggan */}
-      <ChatWidget />
     </main>
   );
 }

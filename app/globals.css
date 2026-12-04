@@ -2,21 +2,21 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
 :root {
-  --primary: #087f8c;
-  --primary-dark: #066570;
-  --primary-soft: #e8f5f5;
-  --accent: #16a6a0;
-  --ink: #172b35;
-  --muted: #71818b;
-  --line: #e4eaed;
-  --paper: #f5f8fa;
-  --white: #ffffff;
-  --success: #16845b;
-  --success-soft: #e9f7ef;
-  --warning: #b7791f;
-  --warning-soft: #fff6e5;
-  --danger: #c24141;
-  --danger-soft: #fff0f0;
+  --primary: var(--taend-gold, #D4AF37);
+  --primary-dark: var(--taend-gold, #D4AF37);
+  --primary-soft: var(--taend-black, #000000);
+  --accent: var(--taend-gold, #D4AF37);
+  --ink: var(--taend-white, #FFFFFF);
+  --muted: var(--taend-white, #FFFFFF);
+  --line: var(--taend-gold, #D4AF37);
+  --paper: var(--taend-black, #000000);
+  --white: var(--taend-white, #FFFFFF);
+  --success: var(--taend-gold, #D4AF37);
+  --success-soft: var(--taend-black, #000000);
+  --warning: var(--taend-gold, #D4AF37);
+  --warning-soft: var(--taend-black, #000000);
+  --danger: var(--taend-gold, #D4AF37);
+  --danger-soft: var(--taend-black, #000000);
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 18px;
