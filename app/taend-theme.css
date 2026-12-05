@@ -1,257 +1,509 @@
 :root {
-  --taend-black: #000000;
-  --taend-white: #FFFFFF;
-  --taend-gold: #D4AF37;
-  --taend-text-primary: var(--taend-white);
-  --taend-text-secondary: rgba(255, 255, 255, 0.72);
-  --taend-text-muted: rgba(255, 255, 255, 0.52);
-  --taend-line-subtle: rgba(255, 255, 255, 0.14);
-  --taend-line-control: rgba(255, 255, 255, 0.28);
   color-scheme: dark;
+  --taend-black: #000000;
+  --taend-white: #ffffff;
+  --taend-gold: #d4af37;
+  --taend-bg: #000000;
+  --taend-surface: #111111;
+  --taend-surface-raised: #191919;
+  --taend-surface-soft: #202020;
+  --taend-text: #ffffff;
+  --taend-text-secondary: #c7c7c7;
+  --taend-text-muted: #969696;
+  --taend-line-subtle: #303030;
+  --taend-line-control: #555555;
+  --taend-success: #37c98a;
+  --taend-success-soft: #10291f;
+  --taend-danger: #ff7777;
+  --taend-danger-soft: #321818;
+  --taend-warning: #f0bd55;
+  --taend-warning-soft: #302714;
+  --taend-info: #70b8ff;
+  --taend-info-soft: #142638;
+  --taend-order: #a58cff;
+  --taend-order-soft: #211a36;
+  --taend-payment: #56d4c0;
+  --taend-payment-soft: #112a27;
+  --primary: var(--taend-gold);
+  --primary-dark: #e7c95f;
+  --primary-soft: var(--taend-surface-raised);
+  --accent: var(--taend-gold);
+  --ink: var(--taend-text);
+  --muted: var(--taend-text-secondary);
+  --line: var(--taend-line-subtle);
+  --paper: var(--taend-bg);
+  --white: var(--taend-white);
+  --success: var(--taend-success);
+  --success-soft: var(--taend-success-soft);
+  --warning: var(--taend-warning);
+  --warning-soft: var(--taend-warning-soft);
+  --danger: var(--taend-danger);
+  --danger-soft: var(--taend-danger-soft);
 }
 
 html,
-body {
+body,
+.shell {
   min-height: 100%;
-  background: var(--taend-black) !important;
-  color: var(--taend-text-primary) !important;
+  background: var(--taend-bg);
+  color: var(--taend-text);
 }
 
 body {
-  font-family: "DM Sans", "Plus Jakarta Sans", sans-serif;
+  font-family: "DM Sans", "Plus Jakarta Sans", Arial, sans-serif;
   line-height: 1.55;
 }
 
-/* Keep legacy and inline styles inside the black, white, and gold palette. */
-*,
-*::before,
-*::after {
-  background-color: var(--taend-black) !important;
-  background-image: none !important;
-  border-color: transparent !important;
-  color: var(--taend-text-primary) !important;
-  box-shadow: none !important;
-  text-shadow: none !important;
+::selection {
+  color: #000;
+  background: rgba(212, 175, 55, .62);
 }
 
-h1,
-h2,
-h3,
-h4,
-h5,
-h6,
-strong,
-b,
-th {
-  color: var(--taend-white) !important;
-}
-
-p,
-small,
-label,
-figcaption,
-.muted,
-.tiny,
-[class*="hint"],
-[class*="caption"],
-[class*="description"],
-[class*="secondary-text"] {
-  color: var(--taend-text-secondary) !important;
-}
-
-small,
-.tiny,
-[class*="hint"],
-[class*="caption"] {
-  color: var(--taend-text-muted) !important;
-}
-
-/* Cards use spacing and restrained white separators instead of gold frames. */
+/* Shared surfaces: black remains the canvas; charcoal separates working areas. */
 :where(
-  .staffcard,
-  .detailcard,
-  .lookup-panel,
-  .staff-stat-card,
-  .staff-section-card,
-  .staff-login-card,
-  .ticket-card,
-  .auth-card,
-  .register-card,
-  .tracking-card,
-  .scan-card,
-  .account-panel,
-  .account-profile-panel,
-  .admin-stat,
-  .admin-panel,
-  .services-form-panel,
-  .services-table-panel,
-  .payments-panel,
-  .admin-users-panel,
-  .vanta-settings-panel,
-  .vanta-reports-chart-panel,
-  .vanta-reports-card,
-  .account-settings-card,
-  .notification-panel,
-  .payment-main-card
+  .homehero, .lookup-panel, .staffcard, .detailcard, .ticket-card,
+  .auth-card, .register-card, .tracking-card, .scan-card, .account-panel,
+  .account-profile-panel, .staff-stat-card, .staff-section-card,
+  .staff-login-card, .admin-stat, .admin-panel, .services-form-panel,
+  .services-table-panel, .payments-panel, .admin-users-panel,
+  .vanta-settings-panel, .vanta-reports-chart-panel, .vanta-reports-card,
+  .account-settings-card, .notification-panel, .payment-main-card,
+  .payment-card, .settings-card, .modal-card
 ) {
-  border-color: var(--taend-line-subtle) !important;
-  box-shadow: none !important;
+  color: var(--taend-text);
+  background-color: var(--taend-surface);
+  border-color: var(--taend-line-subtle);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .24);
 }
 
-input,
-select,
-textarea {
-  color: var(--taend-white) !important;
-  background: var(--taend-black) !important;
+:where(.topbar, .account-header, .staff-topbar, .admin-sidebar,
+  .vanta-settings-sidebar, .vanta-admin-sidebar, .vanta-reports-sidebar,
+  .staff-sidebar, .account-sidebar) {
+  color: var(--taend-text);
+  background-color: #080808;
+  border-color: var(--taend-line-subtle);
+}
+
+:where(h1, h2, h3, h4, h5, h6, strong, b, th, .logo,
+  .account-brand, .admin-brand, .section-heading, .form-section-title) {
+  color: var(--taend-text);
+}
+
+:where(p, label, figcaption, .muted, .tiny, small,
+  [class*="hint"], [class*="caption"], [class*="description"],
+  [class*="secondary-text"]) {
+  color: var(--taend-text-secondary);
+}
+
+:where(.tiny, small, [class*="hint"], [class*="caption"]) {
+  color: var(--taend-text-muted);
+}
+
+:where(.logo::after, .home-eyebrow, .section-eyebrow, .account-eyebrow,
+  .admin-eyebrow, .home-eyebrow-dot, .visualStatus) {
+  color: var(--taend-gold);
+}
+
+/* Inputs use a clear raised surface with visible keyboard focus. */
+input, select, textarea,
+.lookup input, .form-field input, .form-field select, .form-field textarea,
+.order-toolbar input, .order-toolbar select, .status-select,
+.account-search input, .payments-search input {
+  color: var(--taend-text) !important;
+  background-color: var(--taend-surface-raised) !important;
   border-color: var(--taend-line-control) !important;
-  box-shadow: none !important;
+  box-shadow: none;
 }
 
-input::placeholder,
-textarea::placeholder {
-  color: var(--taend-text-muted) !important;
+input::placeholder, textarea::placeholder {
+  color: var(--taend-text-muted);
   opacity: 1;
 }
 
-input:focus,
-select:focus,
-textarea:focus,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
+input:focus, select:focus, textarea:focus,
+input:focus-visible, select:focus-visible, textarea:focus-visible {
   border-color: var(--taend-gold) !important;
-  outline: 2px solid rgba(212, 175, 55, 0.26) !important;
+  outline: 2px solid rgba(212, 175, 55, .3);
   outline-offset: 1px;
 }
 
-button,
-[role="button"] {
-  color: var(--taend-white) !important;
-  background: var(--taend-black) !important;
-  box-shadow: none !important;
+:focus-visible {
+  outline: 2px solid var(--taend-gold);
+  outline-offset: 3px;
 }
 
-.primary,
-.auth-submit,
-.scan-primary,
-.admin-primary-button,
-.account-settings-primary,
-.goldButton,
-[data-variant="primary"] {
-  border-color: var(--taend-gold) !important;
-  color: var(--taend-white) !important;
+/* Primary actions are gold; quiet and destructive actions stay distinct. */
+.primary, .auth-submit, .scan-primary, .admin-primary-button,
+.account-settings-primary, [data-variant="primary"] {
+  color: #111 !important;
+  background: var(--taend-gold) !important;
+  border: 1px solid var(--taend-gold) !important;
+  box-shadow: 0 4px 14px rgba(212, 175, 55, .16);
 }
 
-.secondary,
-.outlineButton,
-.account-settings-secondary,
+.primary:hover:not(:disabled), .auth-submit:hover:not(:disabled),
+.scan-primary:hover:not(:disabled), .admin-primary-button:hover:not(:disabled),
+.account-settings-primary:hover:not(:disabled), [data-variant="primary"]:hover {
+  color: #000 !important;
+  background: #e7c95f !important;
+}
+
+.secondary, .outlineButton, .account-settings-secondary,
 [data-variant="secondary"] {
-  border-color: var(--taend-line-control) !important;
-  color: var(--taend-text-secondary) !important;
+  color: var(--taend-text) !important;
+  background: var(--taend-surface-raised) !important;
+  border: 1px solid var(--taend-line-control) !important;
 }
 
-.remove-item,
-[data-variant="danger"] {
-  border-color: var(--taend-gold) !important;
-  border-style: dashed !important;
-  color: var(--taend-white) !important;
+.secondary:hover:not(:disabled), .outlineButton:hover,
+.account-settings-secondary:hover:not(:disabled), [data-variant="secondary"]:hover {
+  background: var(--taend-surface-soft) !important;
+  border-color: #858585 !important;
 }
 
-button:hover:not(:disabled),
-[role="button"]:hover,
-a:hover {
-  color: var(--taend-gold) !important;
+.remove-item, [data-variant="danger"] {
+  color: #ffaaaa !important;
+  background: var(--taend-danger-soft) !important;
+  border: 1px solid #713939 !important;
 }
 
-button:disabled,
-input:disabled,
-select:disabled,
-textarea:disabled,
+button:disabled, input:disabled, select:disabled, textarea:disabled,
 [aria-disabled="true"] {
-  color: var(--taend-text-muted) !important;
-  border-color: transparent !important;
-  opacity: 0.58;
+  color: #858585 !important;
+  background-color: #181818 !important;
+  border-color: #303030 !important;
+  opacity: .62;
   cursor: not-allowed;
 }
 
-:focus-visible {
-  outline: 2px solid var(--taend-gold) !important;
-  outline-offset: 2px;
+a:hover { color: var(--taend-gold); }
+
+/* Status colors communicate meaning and keep their own supporting surfaces. */
+.success, .account-success, .payment-pill.paid, .connection-status,
+.payment-status.paid, [data-status="success"], [data-status="paid"] {
+  color: var(--taend-success) !important;
+}
+.notice:not(.error), .staff-message:not(.error),
+[data-status="success"], [data-status="paid"] {
+  background-color: var(--taend-info-soft);
+  border-color: #31587a;
+}
+.error, .notice.error, .error.notice, .remove-item,
+[data-status="failed"], [data-status="error"] {
+  color: var(--taend-danger) !important;
+}
+.notice.error, .error.notice, [data-status="failed"], [data-status="error"] {
+  background-color: var(--taend-danger-soft);
+  border-color: #713939;
+}
+.warning, .payment-pill.unpaid, .account-pending,
+[data-status="pending"], [data-status="warning"] {
+  color: var(--taend-warning) !important;
+  background-color: var(--taend-warning-soft);
+  border-color: #69531f;
+}
+.account-processing, .ticket-status-badge, .tracking-live-badge,
+[data-status="processing"], [data-status="info"] {
+  color: var(--taend-info) !important;
+  background-color: var(--taend-info-soft);
+  border-color: #31587a;
+}
+.account-order-count, .order-count, .order-badge, [data-kind="order"] {
+  color: var(--taend-order) !important;
+  background-color: var(--taend-order-soft);
+}
+.payment-pill, .account-payment, .payment-badge, [data-kind="payment"] {
+  color: var(--taend-payment) !important;
+  background-color: var(--taend-payment-soft);
+}
+.payment-pill.paid, .payments-badge.paid, .account-verified {
+  color: var(--taend-success) !important;
+  background: var(--taend-success-soft);
+}
+.payment-pill.unpaid, .payments-badge.pending, .admin-payment-badge.pending {
+  color: var(--taend-warning) !important;
+  background: var(--taend-warning-soft);
+}
+.admin-order-status, .account-order-label, .order-count {
+  color: var(--taend-order);
 }
 
-:where(
-  .sidebar-link.active,
-  .admin-menu a.active,
-  .vanta-settings-nav a.active,
-  .vanta-reports-sidebar nav a.active,
-  .vanta-admin-nav a.active
-) {
+/* Navigation selection is a quiet surface cue, not a gold outline. */
+:where(.sidebar-link.active, .admin-menu a.active, .account-side-menu a.active,
+  .vanta-settings-nav a.active, .vanta-reports-sidebar nav a.active,
+  .vanta-admin-nav a.active) {
   color: var(--taend-gold) !important;
-  border-color: transparent !important;
-  border-left: 2px solid var(--taend-gold) !important;
+  background-color: #1b180f;
+  border-left: 2px solid var(--taend-gold);
 }
 
-:where(.admin-menu a:hover:not(.active), .vanta-settings-nav a:hover:not(.active), .vanta-reports-sidebar nav a:hover:not(.active), .vanta-admin-nav a:hover:not(.active), .sidebar-link:hover:not(.active)) {
-  color: var(--taend-white) !important;
-  border-left: 2px solid var(--taend-line-subtle) !important;
+:where(.sidebar-link:hover:not(.active), .admin-menu a:hover:not(.active),
+  .account-side-menu a:hover:not(.active), .vanta-settings-nav a:hover:not(.active),
+  .vanta-admin-nav a:hover:not(.active)) {
+  color: var(--taend-text);
+  background-color: #191919;
 }
 
-.logo::after,
-.home-eyebrow-dot,
-.section-eyebrow,
-.home-eyebrow,
-.visualStatus,
-.ticket-status-badge,
-.tracking-live-badge,
-.admin-chart-bar,
-.vanta-reports-bar,
-.vanta-reports-progress span,
-.vanta-reports-status-heading i {
-  color: var(--taend-gold) !important;
+/* Tables, summaries, and distinct information panels. */
+.orders-table, .payments-table, table { color: var(--taend-text); }
+.orders-table th, .payments-table th, table thead th {
+  color: #dedede;
+  background: #202020;
 }
-
-.home-eyebrow-dot {
-  background-color: var(--taend-gold) !important;
+.orders-table td, .payments-table td, table tbody td {
+  color: var(--taend-text-secondary);
+  border-color: #292929;
 }
-
-.admin-chart-bar,
-.vanta-reports-bar,
-.vanta-reports-progress span,
-.vanta-reports-status-heading i {
-  background-color: var(--taend-gold) !important;
+.orders-table tr:hover td, .payments-table tr:hover td, table tbody tr:hover td {
+  background: #181818;
 }
+.order-summary { color: var(--taend-text); background: #211d12; border-color: #59491f; }
+.item-entry { color: var(--taend-text); background: #171717; border-color: #363636; }
+.staff-message, .empty-orders { color: var(--taend-info); background: var(--taend-info-soft); border-color: #31587a; }
 
-[style*="position: fixed"][style*="inset"] {
-  background-color: rgba(0, 0, 0, 0.72) !important;
+/* Public landing page uses a dark canvas with quiet raised content panels. */
+.page { color: var(--taend-text) !important; background: var(--taend-bg) !important; }
+.page .header, .page .footer { color: var(--taend-text); background: #080808; border-color: var(--taend-line-subtle); }
+.page .brandText strong, .page .footerBrand strong, .page .loginLink,
+.page .sectionIntro h2, .page .sectionHeading h2, .page .trackingContent h3,
+.page .qrAlternative strong, .page .featureCard h3 { color: var(--taend-text); }
+.page .desktopNav, .page .footerLinks a { color: var(--taend-text-secondary); }
+.page .trackingCard, .page .featureCard, .page .qrAlternative,
+.page .floatingCard { color: var(--taend-text); background: var(--taend-surface); border-color: var(--taend-line-subtle); }
+.page .floatingCard small { color: var(--taend-text-muted); }
+.page .trackingSection, .page .servicesSection { color: var(--taend-text); background: var(--taend-bg); }
+.page .trackingForm label { color: var(--taend-text-secondary); }
+.page .inputRow input { color: var(--taend-text); background: var(--taend-surface-raised); border-color: var(--taend-line-control); }
+.page .inputRow button { color: #111; background: var(--taend-gold); }
+.page .errorMessage { color: var(--taend-danger); }
+.page .accountBanner { background: #141414; border-color: var(--taend-line-subtle); }
+.page .footerLinks a:hover, .page .desktopNav a:hover, .page .loginLink:hover { color: var(--taend-gold); }
+
+/* Customer account and settings. */
+.account-page { color: var(--taend-text); background: var(--taend-bg); }
+.account-page .account-header { background: #080808; border-color: var(--taend-line-subtle); }
+.account-page .account-brand, .account-page .account-nav-link,
+.account-page .account-welcome h1, .account-page .account-settings-heading h1,
+.account-page .account-settings-card-heading h2 { color: var(--taend-text); }
+.account-page .account-sidebar { background: #0b0b0b; border-color: var(--taend-line-subtle); }
+.account-page :where(.account-card, .account-orders, .account-empty, .account-stat,
+  .account-section, .account-panel, .account-profile-panel, .account-settings-card) {
+  color: var(--taend-text); background: var(--taend-surface); border-color: var(--taend-line-subtle);
 }
+.account-page .account-welcome p, .account-page .account-settings-heading > p,
+.account-page .account-settings-card-heading p { color: var(--taend-text-secondary); }
+.account-page .account-profile-fields strong, .account-page .account-order-info strong,
+.account-page .account-order-details strong { color: var(--taend-text); }
+.account-page .account-side-menu a { color: var(--taend-text-secondary); }
+.account-page .account-side-menu a.active, .account-page .account-side-menu a:hover {
+  color: var(--taend-gold); background: #1b180f;
+}
+.account-page .account-settings-field label { color: var(--taend-text-secondary); }
+.account-page .account-settings-primary { color: #111; background: var(--taend-gold); border-color: var(--taend-gold); }
 
-hr,
-tr + tr td,
-tr + tr th,
-.sidebar-bottom,
-.admin-sidebar-bottom,
-.vanta-settings-sidebar-bottom,
-.vanta-reports-sidebar,
-.staff-topbar,
-.admin-sidebar,
-.vanta-settings-sidebar,
-.vanta-admin-sidebar,
-.staff-sidebar {
+/* Admin and staff workspaces share the same navigation and surface language. */
+:where(.admin-page, .admin-users-page, .services-page, .payments-page,
+  .vanta-settings, .vanta-reports) { color: var(--taend-text); background: var(--taend-bg); }
+.staff-app { color: var(--taend-text); background: var(--taend-bg); }
+:where(.admin-sidebar, .admin-users-sidebar, .services-sidebar, .payments-sidebar,
+  .vanta-admin-sidebar, .vanta-settings-sidebar, .vanta-reports-sidebar) {
+  color: var(--taend-text); background: #080808; border-color: var(--taend-line-subtle);
+}
+:where(.admin-topbar, .admin-users-header, .services-topbar, .payments-topbar,
+  .vanta-settings-header, .vanta-reports-header) {
+  color: var(--taend-text); background: #090909; border-color: var(--taend-line-subtle);
+}
+:where(.admin-panel, .admin-stat, .admin-orders-panel, .admin-users-panel,
+  .services-form-panel, .services-table-panel, .payments-panel, .vanta-settings-panel,
+  .vanta-reports-chart-panel, .vanta-reports-card) {
+  color: var(--taend-text); background: var(--taend-surface); border-color: var(--taend-line-subtle);
+}
+:where(.admin-welcome h1, .admin-panel-heading h2, .admin-users-panel-heading h2,
+  .payments-welcome h1, .services-welcome h1, .admin-users-detail-name) { color: var(--taend-text); }
+:where(.admin-menu a, .payments-menu a, .services-menu a, .vanta-admin-nav a,
+  .vanta-settings-nav a, .vanta-reports-sidebar nav a) { color: var(--taend-text-secondary); }
+:where(.admin-menu a.active, .payments-menu a.active, .services-menu a.active,
+  .vanta-admin-nav a.active, .vanta-settings-nav a.active) {
+  color: var(--taend-gold); background: #1b180f;
+}
+:where(.admin-table, .admin-users-table, .services-table, .payments-table) { color: var(--taend-text); }
+:where(.admin-stat-icon, .account-stat-icon, .admin-users-stat-icon) { background: #202020; }
+:where(.admin-demo-note, .payments-info, .services-info, .vanta-settings-info,
+  .vanta-reports-chart-note) { color: var(--taend-info); background: var(--taend-info-soft); border-color: #31587a; }
+:where(.services-success, .vanta-settings-saved) { color: var(--taend-success); background: var(--taend-success-soft); }
+:where(.services-error, .services-status.error) { color: var(--taend-danger); background: var(--taend-danger-soft); }
+:where(.admin-page .primary, .admin-users-page .primary, .services-page .primary,
+  .payments-page .primary) { color: #111; background: var(--taend-gold); }
+
+/* Payment and order surfaces use dedicated status tones. */
+:where(.payment-page, .payment-container, .tracking-page, .ticket-page, .scan-page) {
+  color: var(--taend-text); background: var(--taend-bg);
+}
+:where(.payment-main-card, .payment-method, .payment-summary, .tracking-card,
+  .ticket-card, .scan-card, .tracking-summary, .payment-instruction) {
+  color: var(--taend-text); background: var(--taend-surface); border-color: var(--taend-line-subtle);
+}
+.payment-method-info strong, .payment-summary strong, .payment-total,
+.ticket-info-item strong { color: var(--taend-text); }
+.payment-demo-notice, .ticket-note { color: var(--taend-info); background: var(--taend-info-soft); border-color: #31587a; }
+.tracking-error-icon, .ticket-error-icon { color: var(--taend-danger); }
+
+/* Chat stays familiar while its messages remain easy to scan. */
+.vanta-chat-window, .vanta-inbox, .vanta-inbox-list, .vanta-inbox-chat,
+.vanta-chat-compose { color: var(--taend-text); background: var(--taend-surface); border-color: var(--taend-line-subtle); }
+.vanta-chat-header, .vanta-chat-launcher, .vanta-inbox-list > header {
+  color: #111; background: var(--taend-gold);
+}
+.vanta-chat-body, .vanta-inbox-messages { background: #090909; }
+.vanta-chat-welcome, .vanta-chat-message, .vanta-inbox-item { color: var(--taend-text); background: #191919; }
+.vanta-chat-message-row.mine .vanta-chat-message { color: #d8f6f0; background: #12332e; }
+.vanta-chat-welcome strong, .vanta-inbox h2, .vanta-inbox-item strong,
+.vanta-inbox-chat-header strong { color: var(--taend-text); }
+.vanta-chat-welcome p, .vanta-inbox-list > header p,
+.vanta-inbox-placeholder, .vanta-inbox-state { color: var(--taend-text-secondary); }
+.vanta-chat-compose button { color: #111; background: var(--taend-gold); }
+
+/* Activity-center rules are component-scoped, so these overrides retain that page's layout. */
+.activity-page { color: var(--taend-text) !important; background: var(--taend-bg) !important; }
+.activity-page :where(.activity-header, .activity-panel, .stat-card) {
+  color: var(--taend-text) !important; background: var(--taend-surface) !important; border-color: var(--taend-line-subtle) !important;
+}
+.activity-page :where(.brand, .intro h1, .stat-card strong, .panel-heading h2,
+  .activity-topline h3, .empty-state h3) { color: var(--taend-text) !important; }
+.activity-page :where(.header-nav a, .profile-chip small, .intro-copy,
+  .stat-card span, .stat-card small, .panel-heading p, .activity-description,
+  .activity-topline time, .actor, .panel-footer, .activity-footer) { color: var(--taend-text-secondary) !important; }
+.activity-page .brand span, .activity-page .eyebrow { color: var(--taend-gold) !important; }
+.activity-page .current-nav { color: var(--taend-gold) !important; border-color: var(--taend-gold) !important; }
+.activity-page .refresh-button {
+  color: var(--taend-text) !important; background: var(--taend-surface-raised) !important; border-color: var(--taend-line-control) !important;
+}
+.activity-page .filter-tabs button { color: var(--taend-text-secondary) !important; }
+.activity-page .filter-tabs button.filter-active { color: var(--taend-gold) !important; background: #211d12 !important; }
+.activity-page .search-input { color: var(--taend-text) !important; background: var(--taend-surface-raised) !important; border-color: var(--taend-line-control) !important; }
+.activity-page .notice { color: var(--taend-warning) !important; background: var(--taend-warning-soft) !important; border-color: #69531f !important; }
+.activity-page .live-label { color: var(--taend-success) !important; background: var(--taend-success-soft) !important; }
+.activity-page .live-label i { background: var(--taend-success) !important; }
+.activity-page .activity-marker { color: var(--taend-info) !important; background: var(--taend-info-soft) !important; }
+.activity-page .activity-marker.payment { color: var(--taend-payment) !important; background: var(--taend-payment-soft) !important; }
+.activity-page .activity-marker.account { color: var(--taend-order) !important; background: var(--taend-order-soft) !important; }
+.activity-page .ticket-tag { color: var(--taend-info) !important; background: var(--taend-info-soft) !important; }
+.activity-page .change-summary span { color: var(--taend-text-secondary) !important; background: #191919 !important; border-color: #303030 !important; }
+.activity-page .change-summary b { color: var(--taend-text) !important; }
+
+/* Modal content from inline styles keeps readable text on a charcoal surface. */
+[aria-modal="true"] {
+  color: var(--taend-text) !important;
+  background: var(--taend-surface) !important;
+  border: 1px solid var(--taend-line-subtle) !important;
+}
+[aria-modal="true"] :where(h1, h2, h3, strong, b, label) { color: var(--taend-text) !important; }
+[aria-modal="true"] :where(p, small, span) { color: var(--taend-text-secondary); }
+.shell > header a { color: var(--taend-gold) !important; }
+.shell > header p { color: var(--taend-text-secondary) !important; }
+
+/* Authenticated workspaces and sign-in screens need stronger legacy overrides. */
+.auth-shell, .vanta-auth { color: var(--taend-text) !important; background: var(--taend-bg) !important; }
+.auth-topbar, .auth-shell .topbar { color: var(--taend-text) !important; background: #080808 !important; border-color: var(--taend-line-subtle) !important; }
+.auth-topbar .logo, .auth-shell .logo, .auth-back-link { color: var(--taend-text) !important; }
+.auth-intro h1, .auth-intro h1 span, .auth-intro > p,
+.auth-benefits > div, .auth-decoration b, .auth-decoration small { color: var(--taend-text-secondary) !important; }
+.auth-intro h1 { color: var(--taend-text) !important; }
+.auth-intro h1 span { color: var(--taend-gold) !important; }
+.auth-card, .staff-login-card { color: var(--taend-text) !important; background: var(--taend-surface) !important; border-color: var(--taend-line-subtle) !important; }
+.auth-card :where(h1, h2, h3, strong, b, label), .staff-login-card :where(h1, h2, h3, strong, b, label) { color: var(--taend-text) !important; }
+.auth-card :where(p, small, .auth-register-prompt, .auth-privacy, .auth-divider),
+.staff-login-card :where(p, small) { color: var(--taend-text-secondary) !important; }
+.auth-card .auth-form input, .staff-login-card input { color: var(--taend-text) !important; background: var(--taend-surface-raised) !important; border-color: var(--taend-line-control) !important; }
+.auth-card .auth-demo-notice, .auth-demo-notice { color: var(--taend-info) !important; background: var(--taend-info-soft) !important; border-color: #31587a !important; }
+.auth-card .auth-submit, .auth-shell .primary, .staff-login-card .primary { color: #111 !important; background: var(--taend-gold) !important; border-color: var(--taend-gold) !important; }
+.auth-feedback.error, .auth-card .error { color: var(--taend-danger) !important; background: var(--taend-danger-soft) !important; }
+
+.admin-page, .admin-users-page, .services-page, .payments-page,
+.vanta-settings, .vanta-reports, .staff-app { color: var(--taend-text) !important; background: var(--taend-bg) !important; }
+.admin-main, .admin-users-main, .services-main, .payments-main,
+.vanta-settings-main, .vanta-reports-main, .staff-main { color: var(--taend-text); background: var(--taend-bg); }
+.admin-page :where(.admin-stat, .admin-panel, .admin-orders-panel, .admin-content-card),
+.admin-users-page :where(.admin-users-panel, .admin-users-stat, .admin-users-modal),
+.services-page :where(.services-form-panel, .services-table-panel),
+.payments-page :where(.payments-panel, .payments-stat),
+.vanta-settings :where(.vanta-settings-panel),
+.vanta-reports :where(.vanta-reports-card, .vanta-reports-chart-panel),
+.staff-app :where(.staff-stat-card, .staff-section-card, .staffcard) {
+  color: var(--taend-text) !important; background: var(--taend-surface) !important;
   border-color: var(--taend-line-subtle) !important;
 }
+.admin-page :where(h1, h2, h3, strong, b, th), .admin-users-page :where(h1, h2, h3, strong, b, th),
+.services-page :where(h1, h2, h3, strong, b, th), .payments-page :where(h1, h2, h3, strong, b, th),
+.staff-app :where(h1, h2, h3, strong, b, th) { color: var(--taend-text); }
+.admin-page :where(p, small, label), .admin-users-page :where(p, small, label),
+.services-page :where(p, small, label), .payments-page :where(p, small, label),
+.staff-app :where(p, small, label) { color: var(--taend-text-secondary); }
+.admin-menu a.active, .admin-users-nav a.active, .services-menu a.active,
+.payments-menu a.active, .vanta-admin-nav a.active { color: var(--taend-gold) !important; background: #211d12 !important; }
+.admin-page .admin-primary-button, .admin-users-page .admin-users-add-button,
+.services-page .services-save-button, .payments-page .primary {
+  color: #111 !important; background: var(--taend-gold) !important; border-color: var(--taend-gold) !important;
+}
+.admin-page .admin-sidebar, .admin-users-page .admin-users-sidebar,
+.services-page .services-sidebar, .payments-page .payments-sidebar,
+.vanta-settings .vanta-settings-sidebar, .vanta-reports .vanta-reports-sidebar,
+.vanta-admin-sidebar { color: var(--taend-text) !important; background: #080808 !important; border-color: var(--taend-line-subtle) !important; }
+.admin-page .admin-stat > *, .admin-users-page .admin-users-stat > *,
+.services-page .services-stat-grid > *, .payments-page .payments-stats > *,
+.staff-app .staff-stat-card > * { color: var(--taend-text) !important; }
+.admin-page .admin-stat-top > span:first-child, .admin-page .admin-stat > small,
+.admin-users-page .admin-users-stat small, .staff-app .staff-stat-card small { color: var(--taend-text-secondary) !important; }
+.admin-page .admin-stat-icon, .admin-users-page .admin-users-stat-icon { background: #242424 !important; }
+.admin-page .admin-stat-icon.teal, .admin-page .admin-stat-icon.orange,
+.admin-page .admin-stat-icon.green, .admin-page .admin-stat-icon.purple { color: var(--taend-info) !important; }
+.admin-users-overlay, .payments-modal-overlay { background: rgba(0, 0, 0, .76) !important; }
+.admin-users-modal, .payments-modal { color: var(--taend-text) !important; background: var(--taend-surface) !important; border-color: var(--taend-line-subtle) !important; }
 
-::selection {
-  color: var(--taend-white) !important;
-  background-color: rgba(212, 175, 55, 0.28) !important;
+@media (max-width: 760px) {
+  html, body { width: 100%; max-width: 100vw; overflow-x: clip; }
+  .auth-layout { box-sizing: border-box; width: calc(100vw - 28px) !important; max-width: calc(100vw - 28px); min-width: 0; min-height: auto !important; padding: 26px 0 !important; grid-template-columns: minmax(0, 1fr) !important; gap: 20px !important; }
+  .auth-layout > *, .auth-intro { min-width: 0; max-width: 100%; padding: 0 2px; }
+  .auth-intro :where(h1, p, span) { max-width: 100%; overflow-wrap: anywhere; }
+  .auth-intro h1 { margin: 12px 0 8px; font-size: clamp(25px, 7vw, 34px) !important; letter-spacing: -1px !important; }
+  .auth-intro > p { font-size: 12px; line-height: 1.6; }
+  .auth-benefits { margin: 14px 0; gap: 8px; }
+  .auth-benefits > div { font-size: 11px; }
+  .auth-decoration { margin-top: 17px; padding-top: 12px; }
+  .auth-card { box-sizing: border-box; width: 100% !important; max-width: 100%; min-width: 0; padding: 22px !important; }
+  .auth-card input, .auth-card button { box-sizing: border-box; max-width: 100%; }
+  .admin-page, .admin-users-page, .services-page, .payments-page { box-sizing: border-box; width: 100%; max-width: 100vw; min-width: 0; overflow-x: clip; }
+  .admin-main, .admin-users-content, .services-main, .payments-main { box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; }
+  .admin-stats, .admin-users-stats, .services-stat-grid, .payments-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-stat, .admin-users-stats > *, .services-stat-grid > *, .payments-stats > * { min-width: 0; }
+}
+@media (max-width: 440px) {
+  .admin-stats { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Inline presentation colors in older form and confirmation components. */
+[style*="background: \"#ffffff\""], [style*="background: \"#fff\""] {
+  background: var(--taend-surface) !important;
+}
+[style*="color: \"#17212b\""], [style*="color: \"#172033\""],
+[style*="color: \"#334155\""] { color: var(--taend-text) !important; }
+[style*="color: \"#64748b\""] { color: var(--taend-text-secondary) !important; }
+[style*="#0d9292"], [style*="#087f8c"] { accent-color: var(--taend-gold); }
+
+/* Preserve the chart's data colors; reserve gold for a single highlight. */
+.admin-chart-bar, .vanta-reports-bar, .vanta-reports-progress span {
+  background-color: var(--taend-gold);
+}
+
+@media (max-width: 760px) {
+  .staff-sidebar { background-color: #080808; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  *, *::before, *::after {
     scroll-behavior: auto !important;
-    animation-duration: 0.01ms !important;
+    animation-duration: .01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: .01ms !important;
   }
 }
