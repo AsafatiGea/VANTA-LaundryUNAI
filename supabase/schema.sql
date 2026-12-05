@@ -1,4 +1,7 @@
--- VANTA MVBP schema v2. Jalankan sekali di Supabase SQL Editor.
+-- Legacy bootstrap schema v2 (pre-customer-orders).
+-- This file is retained as the original MVP baseline, not as a full mirror of
+-- the active remote database. See active_feature_schema.sql and migrations/.
+-- Existing remote tables and data must be evolved only through additive migrations.
 -- Data demo: isi hanya data fiktif. Jangan masukkan data mahasiswa nyata sebelum pilot disetujui.
 create extension if not exists pgcrypto;
 

@@ -6,6 +6,7 @@ Versi pengembangan berdasarkan sketsa Tugas 10 dan keputusan arsitektur Tugas 11
 
 - Lima layar utama: Beranda/Akses Tiket, Scan QR, Detail Pesanan, Status Laundry, Notifikasi.
 - Mahasiswa tidak wajib membuat akun dan melacak melalui ID Tiket.
+- Pemesanan mandiri, persetujuan penawaran, permintaan jemput/antar, persetujuan WhatsApp, konfirmasi penerimaan, dan rating tersedia untuk pengguna yang login.
 - Petugas harus login untuk membuat tiket dan memperbarui status.
 - Status: Diterima → Diproses → Selesai → Diambil.
 - Detail publik tidak menampilkan nama pelanggan, NIM, atau data berlebih.
@@ -24,16 +25,17 @@ Versi pengembangan berdasarkan sketsa Tugas 10 dan keputusan arsitektur Tugas 11
 
 Mode demo mahasiswa dapat dijalankan tanpa Supabase. Demo menggunakan data contoh statis, bukan penyimpanan bersama. Panel petugas memerlukan Supabase.
 
-## C. Mengaktifkan Supabase
+## C. Skema Supabase
 
-1. Buat project di https://supabase.com.
-2. Buka SQL Editor dan jalankan seluruh isi `supabase/schema.sql`.
-3. Buka Project Settings > API. Salin Project URL dan anon/public key.
-4. Salin `.env.example` menjadi `.env.local` di root proyek.
-5. Isi `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
-6. Restart server (`Ctrl+C`, lalu `npm run dev`).
-7. Authentication > Users > Add user: buat akun petugas dengan email/password.
-8. Ambil UUID user tersebut, lalu jalankan SQL berikut dengan UUID dan nama yang benar:
+Database VANTA yang terhubung adalah sumber kebenaran. `supabase/schema.sql` dipertahankan sebagai bootstrap MVP lama, bukan representasi penuh database aktif. Tipe aktif ada di `lib/database.types.ts`; perubahan remote dilacak di `supabase/migrations/` dan snapshot tambahan ada di `supabase/active_feature_schema.sql`.
+
+Jangan menjalankan ulang `supabase/schema.sql` terhadap database aktif. Untuk project baru, bootstrap seluruh core remote terlebih dahulu sebelum replay migrasi versi berurutan; file bootstrap MVP lama saja belum cukup untuk menyiapkan project baru.
+
+1. Buka Project Settings > API. Salin Project URL dan anon/public key.
+2. Isi `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_ANON_KEY` di `.env.local`.
+3. Restart server (`Ctrl+C`, lalu `npm run dev`).
+4. Authentication > Users > Add user: buat akun petugas dengan email/password.
+5. Ambil UUID user tersebut, lalu jalankan SQL berikut dengan UUID dan nama yang benar:
    `insert into public.staff_profiles(user_id,display_name,role) values ('UUID_USER','Nama Petugas','admin');`
 9. Login melalui `/staff`.
 
@@ -51,12 +53,16 @@ Jangan pernah menaruh service_role key di browser, `.env.local` yang dibagikan, 
 - `/privacy` — pemberitahuan privasi rancangan.
 - `/feedback` — formulir masukan; mode demo menyimpan lokal, mode Supabase menyimpan tabel feedback.
 - `/staff` — login petugas, membuat tiket, melihat daftar, mengubah status.
+- `/order` — pelanggan login mengirim permintaan pesanan dari katalog aktif.
+- `/user/orders/[id]` — tinjau penawaran, setujui/tolak, minta jemput/antar, atur persetujuan WhatsApp, konfirmasi penerimaan, dan beri rating.
+- `/staff/requests` — Staff/Admin mengelola penawaran dan logistik.
+- `/admin/ratings` — ringkasan rating pelanggan untuk Admin.
 
 ## E. Batas implementasi yang jujur
 
 - QR scanner menggunakan kamera perangkat; QR perlu berisi URL Vanta yang mengarah ke `/ticket/KODE`.
-- Belum ada vendor WhatsApp/API yang dipilih, sehingga pesan WhatsApp belum dikirim. Jangan menganggap halaman notifikasi sebagai pesan WhatsApp terkirim.
-- Belum ada gateway pembayaran/penagihan; kartu harga hanya menjelaskan hipotesis B2B, bukan fitur transaksi.
+- WhatsApp memakai persetujuan per pesanan dan tautan manual ke WhatsApp dari dashboard petugas; pengiriman otomatis belum aktif karena vendor/API belum dipilih.
+- Pembayaran mendukung instruksi transfer/QRIS dan unggah bukti manual; gateway pembayaran otomatis belum aktif.
 - Mode demo tidak menyinkronkan data antar perangkat. Untuk data bersama, konfigurasi Supabase.
 - Skema ini adalah dasar MVP akademik, bukan audit keamanan/sertifikasi kepatuhan. Sebelum pilot: uji RLS, pembatasan percobaan ID tiket, retensi/penghapusan, backup, kanal privasi, lokasi pemrosesan, dan ketentuan vendor.
 

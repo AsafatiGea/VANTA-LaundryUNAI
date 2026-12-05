@@ -1,9 +1,23 @@
-export type Status = "Diterima" | "Diproses" | "Selesai" | "Diambil";
+export type Status =
+  | "Menunggu Pembayaran"
+  | "Diterima"
+  | "Diproses"
+  | "Sedang Dicuci"
+  | "Sedang Disetrika"
+  | "Sedang Dilipat"
+  | "Selesai"
+  | "Siap Diambil"
+  | "Diambil";
 
 export const STATUSES: Status[] = [
+  "Menunggu Pembayaran",
   "Diterima",
   "Diproses",
+  "Sedang Dicuci",
+  "Sedang Disetrika",
+  "Sedang Dilipat",
   "Selesai",
+  "Siap Diambil",
   "Diambil",
 ];
 
@@ -74,23 +88,6 @@ export type Ticket = {
 
   payment_status?: PaymentStatus;
 };
-
-export const DEMO_TICKETS: Ticket[] = [
-  {
-    ticket_code: "VNT-00125",
-    created_at: "2026-11-10T08:00:00+07:00",
-    estimated_at: "2026-11-13T15:00:00+07:00",
-    status: "Diproses",
-    note: "Contoh data demonstrasi",
-  },
-  {
-    ticket_code: "VNT-00126",
-    created_at: "2026-11-10T09:15:00+07:00",
-    estimated_at: "2026-11-12T16:00:00+07:00",
-    status: "Selesai",
-    note: "Contoh data demonstrasi",
-  },
-];
 
 export function fmt(v: string | null | undefined) {
   if (!v) return "Belum ditentukan";

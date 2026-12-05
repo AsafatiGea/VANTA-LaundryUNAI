@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { DEMO_TICKETS } from "@/lib/types";
 import styles from "./home.module.css";
 
 export default function Home() {
@@ -25,19 +24,7 @@ export default function Home() {
     setBusy(true);
     setError("");
 
-    const ticketExists = DEMO_TICKETS.some(
-      (ticket) => ticket.ticket_code === ticketCode,
-    );
-
-    if (!ticketExists) {
-      setError(
-        "ID tiket tidak ditemukan. Untuk demo, gunakan VNT-00125 atau VNT-00126.",
-      );
-      setBusy(false);
-      return;
-    }
-
-    router.push(`/ticket/${ticketCode}`);
+    router.push(`/status/${encodeURIComponent(ticketCode)}`);
   }
 
   return (

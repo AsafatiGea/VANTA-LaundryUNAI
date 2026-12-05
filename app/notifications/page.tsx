@@ -36,6 +36,8 @@ function actionLabel(action: string) {
     "payment_proof.approved": "Pembayaran disetujui",
     "payment_proof.rejected": "Pembayaran ditolak",
     "payment_proof.status_changed": "Status bukti pembayaran diubah",
+    "order_quote.offered": "Penawaran harga tersedia",
+    "fulfillment.updated": "Pembaruan penjemputan/pengantaran",
     "staff_profile.created": "Profil Staff dibuat",
     "staff_profile.updated": "Profil Staff diperbarui",
     "staff_profile.deleted": "Profil Staff dihapus",
@@ -169,17 +171,43 @@ export default function NotificationsPage() {
           return;
         }
 
-        const { data, error } = await supabase
-          .from("activity_logs")
-          .select(
-            "id,actor_id,actor_name,actor_role,action,entity_type,entity_id,ticket_id,ticket_code,customer_user_id,old_values,new_values,details,created_at",
-          )
-          .order("created_at", { ascending: false })
-          .limit(100);
-
-        if (error) throw error;
-
-        setActivities((data ?? []) as ActivityLog[]);
+        if (currentRole === "customer") {
+          const { data, error } = await supabase
+            .from("notifications")
+            .select("id,user_id,ticket_id,ticket_code,title,description,category,created_at")
+            .eq("user_id", user.id)
+            .order("created_at", { ascending: false })
+            .limit(100);
+          if (error) throw error;
+          setActivities((data ?? []).map((item) => ({
+            id: item.id,
+            actor_id: null,
+            actor_name: "VANTA",
+            actor_role: "system",
+            action: item.title.includes("Penawaran") ? "order_quote.offered"
+              : item.title.toLowerCase().includes("logistik") ? "fulfillment.updated"
+                : "ticket.updated",
+            entity_type: item.category === "Pembayaran" ? "payment" : "ticket",
+            entity_id: item.ticket_id,
+            ticket_id: item.ticket_id,
+            ticket_code: item.ticket_code,
+            customer_user_id: item.user_id,
+            old_values: null,
+            new_values: null,
+            details: item.title + (item.description ? " · " + item.description : ""),
+            created_at: item.created_at,
+          })));
+        } else {
+          const { data, error } = await supabase
+            .from("activity_logs")
+            .select(
+              "id,actor_id,actor_name,actor_role,action,entity_type,entity_id,ticket_id,ticket_code,customer_user_id,old_values,new_values,details,created_at",
+            )
+            .order("created_at", { ascending: false })
+            .limit(100);
+          if (error) throw error;
+          setActivities((data ?? []) as ActivityLog[]);
+        }
       } catch (error) {
         console.error("Gagal memuat Activity Logs:", error);
         setErrorMessage(

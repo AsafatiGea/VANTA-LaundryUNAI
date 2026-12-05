@@ -4,12 +4,17 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { configured, supabase } from "@/lib/supabase";
+import UnreadBadge from "@/components/UnreadBadge";
 
 type OrderStatus =
   | "Menunggu Pembayaran"
   | "Diterima"
   | "Diproses"
+  | "Sedang Dicuci"
+  | "Sedang Disetrika"
+  | "Sedang Dilipat"
   | "Selesai"
+  | "Siap Diambil"
   | "Diambil";
 
 type FilterStatus = "Semua" | OrderStatus;
@@ -52,13 +57,18 @@ type PaymentProof = {
   rejection_reason: string | null;
   submitted_at: string;
 };
+type OrderQuote = { ticket_id: string; status: string; version: number };
 
 const FILTERS: FilterStatus[] = [
   "Semua",
   "Menunggu Pembayaran",
   "Diterima",
   "Diproses",
+  "Sedang Dicuci",
+  "Sedang Disetrika",
+  "Sedang Dilipat",
   "Selesai",
+  "Siap Diambil",
   "Diambil",
 ];
 
@@ -132,6 +142,7 @@ export default function AccountPage() {
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
   const [proofs, setProofs] = useState<PaymentProof[]>([]);
+  const [orderQuotes, setOrderQuotes] = useState<Record<string, OrderQuote>>({});
   const [activeFilter, setActiveFilter] = useState<FilterStatus>("Semua");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -162,7 +173,20 @@ export default function AccountPage() {
 
     if (error) throw error;
 
-    setOrders((data ?? []) as Order[]);
+    const rows = (data ?? []) as Order[];
+    setOrders(rows);
+    if (rows.length === 0) { setOrderQuotes({}); return; }
+    const { data: quoteRows, error: quoteError } = await supabase
+      .from("order_quotes")
+      .select("ticket_id,status,version")
+      .in("ticket_id", rows.map((order) => order.id))
+      .order("version", { ascending: false });
+    if (quoteError) throw quoteError;
+    const latest: Record<string, OrderQuote> = {};
+    (quoteRows ?? []).forEach((quote) => {
+      if (!latest[quote.ticket_id]) latest[quote.ticket_id] = quote;
+    });
+    setOrderQuotes(latest);
   }
 
   async function loadProofs() {
@@ -583,12 +607,16 @@ export default function AccountPage() {
         </Link>
 
         <nav className="account-nav">
+          <Link href="/order" className="account-nav-link">
+            Pesan Laundry
+          </Link>
+          <Link href="/inbox" className="account-nav-link">Inbox <UnreadBadge kind="chat" /></Link>
           <Link href="/scan" className="account-nav-link">
             Scan Tiket
           </Link>
 
           <Link href="/notifications" className="account-nav-link">
-            Notifikasi
+            Notifikasi <UnreadBadge kind="notifications" />
           </Link>
 
           <Link href="/user/settings" className="account-nav-link">
@@ -619,6 +647,10 @@ export default function AccountPage() {
 
             <Link href="/notifications">
               <span>♧</span> Notifikasi
+            </Link>
+
+            <Link href="/inbox">
+              <span>✉</span> Inbox
             </Link>
 
             <Link href="/user/settings">
@@ -776,6 +808,7 @@ export default function AccountPage() {
                         {order.payment_status !== "Lunas" &&
                           order.status !== "Dibatalkan" &&
                           order.status !== "Diambil" &&
+                          (!orderQuotes[order.id] || orderQuotes[order.id].status === "accepted") &&
                           proof?.status !== "pending" && (
                             <button
                               type="button"
@@ -787,6 +820,11 @@ export default function AccountPage() {
                                 : "Bayar Sekarang"}
                             </button>
                           )}
+                        {orderQuotes[order.id] && orderQuotes[order.id].status !== "accepted" && (
+                          <Link href={`/user/orders/${encodeURIComponent(order.id)}`}>
+                            {orderQuotes[order.id].status === "offered" ? "Tinjau Penawaran" : "Lihat Permintaan"}
+                          </Link>
+                        )}
 
                         {proof?.status === "pending" && (
                           <span className="account-payment">
@@ -794,13 +832,9 @@ export default function AccountPage() {
                           </span>
                         )}
 
-                        {order.ticket_code && (
-                          <Link
-                            href={`/ticket/${encodeURIComponent(order.ticket_code)}`}
-                          >
-                            Detail →
-                          </Link>
-                        )}
+                        <Link href={`/user/orders/${encodeURIComponent(order.id)}`}>
+                          Kelola Pesanan →
+                        </Link>
                       </div>
                     </article>
                   );

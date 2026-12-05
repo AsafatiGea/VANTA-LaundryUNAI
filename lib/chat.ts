@@ -22,6 +22,10 @@ export type ChatMessage = {
   is_read: boolean;
   read_at: string | null;
   created_at: string;
+  is_deleted?: boolean;
+  edited_at?: string | null;
+  sender_name?: string;
+  sender_email?: string | null;
 };
 
 export type ChatAttachment = {
@@ -146,6 +150,12 @@ export async function getStaffConversations() {
   return (data ?? []) as ChatConversation[];
 }
 
+export async function getInboxConversations() {
+  const role = await getChatRole();
+  if (role === "user") return getUserConversations();
+  return getStaffConversations();
+}
+
 export async function getConversationMessages(conversationId: string) {
   const client = getClient();
 
@@ -157,7 +167,29 @@ export async function getConversationMessages(conversationId: string) {
 
   if (error) throw error;
 
-  return (data ?? []) as ChatMessage[];
+  const messages = (data ?? []) as ChatMessage[];
+  const { data: identities, error: identityError } = await client.rpc("chat_message_sender_identity", {
+    p_conversation_id: conversationId,
+  });
+  if (identityError) throw identityError;
+  const identityById = new Map((identities ?? []).map((item) => [item.sender_id, item]));
+  return messages.map((message) => ({
+    ...message,
+    ...((identityById.get(message.sender_id) && {
+      sender_name: identityById.get(message.sender_id)?.display_name,
+      sender_email: identityById.get(message.sender_id)?.email,
+    }) || {}),
+  }));
+}
+
+export async function deleteChatMessage(messageId: string) {
+  const { error } = await getClient().rpc("chat_delete_message", { p_message_id: messageId });
+  if (error) throw error;
+}
+
+export async function editChatMessage(messageId: string, content: string) {
+  const { error } = await getClient().rpc("chat_edit_message", { p_message_id: messageId, p_content: content });
+  if (error) throw error;
 }
 
 export async function sendChatMessage(
@@ -193,18 +225,6 @@ export async function sendChatMessage(
 
   if (error) throw error;
 
-  const { error: updateError } = await client
-    .from("chat_conversations")
-    .update({
-      updated_at: now,
-      last_message_at: now,
-    })
-    .eq("id", conversationId);
-
-  if (updateError) {
-    console.error("Gagal memperbarui waktu percakapan:", updateError);
-  }
-
   return data as ChatMessage;
 }
 
@@ -214,15 +234,14 @@ export async function markConversationAsRead(
 ) {
   const client = getClient();
 
-  const { error } = await client
-    .from("chat_messages")
-    .update({
-      is_read: true,
-      read_at: new Date().toISOString(),
-    })
-    .eq("conversation_id", conversationId)
-    .neq("sender_id", currentUserId)
-    .eq("is_read", false);
+  const user = await getCurrentChatUser();
+  if (user.id !== currentUserId) {
+    throw new Error("Pengguna sesi tidak cocok untuk menandai pesan terbaca.");
+  }
+
+  const { error } = await client.rpc("chat_mark_conversation_read", {
+    p_conversation_id: conversationId,
+  });
 
   if (error) throw error;
 }

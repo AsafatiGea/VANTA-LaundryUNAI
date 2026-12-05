@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { supabase } from "@/lib/supabase";
+import UnreadBadge from "@/components/UnreadBadge";
 
 type Service = {
   service_code: string;
@@ -73,7 +74,16 @@ type PaymentProof = {
   total_amount?: number;
 };
 
-const STATUSES = ["Diterima", "Diproses", "Selesai", "Diambil"];
+const STATUSES = [
+  "Diterima",
+  "Diproses",
+  "Sedang Dicuci",
+  "Sedang Disetrika",
+  "Sedang Dilipat",
+  "Selesai",
+  "Siap Diambil",
+  "Diambil",
+];
 
 const money = (value: number) =>
   new Intl.NumberFormat("id-ID", {
@@ -650,7 +660,7 @@ export default function Staff() {
         p_note: note.trim() || null,
         p_customer_email: customerEmail.trim()
           ? customerEmail.trim().toLowerCase()
-          : null,
+          : undefined,
       });
 
       if (error) throw error;
@@ -1199,6 +1209,10 @@ export default function Staff() {
           <a className="sidebar-link" href="#pesanan">
             ▤ Daftar pesanan
           </a>
+
+          <Link className="sidebar-link" href="/staff/requests">
+            Permintaan User <UnreadBadge kind="requests" />
+          </Link>
 
           <a className="sidebar-link" href="#buat-pesanan">
             ＋ Buat pesanan
