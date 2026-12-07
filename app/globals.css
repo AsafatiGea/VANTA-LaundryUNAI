@@ -15952,3 +15952,67 @@ body:has(.account-page) {
     touch-action: pan-y !important;
   }
 }
+
+/* =========================================================
+   VANTA STAFF — MOBILE REQUEST CARDS / PERMINTAAN LAUNDRY
+   Merapikan kontrol penawaran dan logistik agar tidak melebar
+   keluar kartu pada layar HP. Tidak mengubah logika aplikasi.
+   ========================================================= */
+@media (max-width: 800px) {
+  /* Kartu permintaan yang memiliki jadwal jemput/antar. */
+  .staff-app .staff-content :is(article, section, div):has(input[type="datetime-local"]) {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .staff-app .staff-content :is(article, section, div):has(input[type="datetime-local"]) input,
+  .staff-app .staff-content :is(article, section, div):has(input[type="datetime-local"]) select,
+  .staff-app .staff-content :is(article, section, div):has(input[type="datetime-local"]) textarea {
+    box-sizing: border-box !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  /* Input tanggal/waktu memakai lebar penuh dan tidak terpotong. */
+  .staff-app .staff-content input[type="datetime-local"] {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    min-height: 40px !important;
+    margin: 5px 0 10px !important;
+    padding: 8px 9px !important;
+    font-size: 12px !important;
+  }
+
+  /* Baris penawaran harga: kolom input dan tombol turun rapi. */
+  .staff-app .staff-content :is(article, section, div):has(input[type="datetime-local"]) input:not([type="datetime-local"]),
+  .staff-app .staff-content :is(article, section, div):has(input[type="datetime-local"]) textarea,
+  .staff-app .staff-content :is(article, section, div):has(input[type="datetime-local"]) select {
+    width: 100% !important;
+  }
+
+  .staff-app .staff-content :is(article, section, div):has(input[type="datetime-local"]) button {
+    max-width: 100% !important;
+    min-height: 40px !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+  }
+
+  /* Beri jarak dan keterbacaan yang konsisten pada kartu permintaan. */
+  .staff-app .staff-content :is(article, section, div):has(input[type="datetime-local"]) h2,
+  .staff-app .staff-content :is(article, section, div):has(input[type="datetime-local"]) h3,
+  .staff-app .staff-content :is(article, section, div):has(input[type="datetime-local"]) strong {
+    overflow-wrap: anywhere;
+  }
+
+  .staff-app .staff-content input[type="datetime-local"] + input,
+  .staff-app .staff-content input[type="datetime-local"] + select {
+    margin-top: 4px !important;
+  }
+
+  /* Cegah elemen form inline bawaan browser melampaui kartu. */
+  .staff-app .staff-content :is(article, section, div):has(input[type="datetime-local"]) * {
+    min-width: 0;
+  }
+}
