@@ -146,9 +146,12 @@ export default function CustomerNotifications({ userId }: Props) {
   useEffect(() => {
     void loadNotifications();
 
-    if (!supabase) return;
+    // Simpan client yang sudah dipastikan tersedia agar cleanup effect
+    // tidak membaca nilai supabase yang mungkin null.
+    const client = supabase;
+    if (!client) return;
 
-    const channel = supabase
+    const channel = client
       .channel(`customer-notifications-${userId}`)
       .on(
         "postgres_changes",
@@ -165,7 +168,7 @@ export default function CustomerNotifications({ userId }: Props) {
       .subscribe();
 
     return () => {
-      void supabase.removeChannel(channel);
+      void client.removeChannel(channel);
     };
   }, [userId, loadNotifications]);
 
