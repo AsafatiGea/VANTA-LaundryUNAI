@@ -15884,3 +15884,71 @@ body:has(.account-page) {
     padding-left: 12px !important;
   }
 }
+
+
+/* =========================================================
+   FIX PENGATURAN AKUN STAFF — SCROLL DI HP
+   Memperbaiki konflik: .staff-main sebelumnya diubah menjadi
+   display:block pada mobile, sehingga area .staff-content
+   kehilangan batas tinggi untuk melakukan scrolling.
+   ========================================================= */
+@media (max-width: 800px) {
+  .staff-app:has(.staff-settings-host) {
+    display: block !important;
+    width: 100% !important;
+    height: 100dvh !important;
+    min-height: 100dvh !important;
+    max-height: 100dvh !important;
+    overflow: hidden !important;
+  }
+
+  .staff-app:has(.staff-settings-host) .staff-main {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    height: 100dvh !important;
+    min-height: 0 !important;
+    max-height: 100dvh !important;
+    margin: 0 !important;
+    overflow: hidden !important;
+  }
+
+  .staff-app:has(.staff-settings-host) .staff-topbar {
+    position: relative !important;
+    top: auto !important;
+    flex: 0 0 62px !important;
+    min-height: 62px !important;
+    height: 62px !important;
+    width: 100% !important;
+  }
+
+  .staff-app:has(.staff-settings-host) .staff-content {
+    display: block !important;
+    flex: 1 1 0 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 18px 14px max(32px, env(safe-area-inset-bottom)) !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    overscroll-behavior-y: contain !important;
+    -webkit-overflow-scrolling: touch !important;
+    touch-action: pan-y !important;
+  }
+
+  .staff-app:has(.staff-settings-host) .staff-settings-host,
+  .staff-app:has(.staff-settings-host) .staff-settings-host .account-page,
+  .staff-app:has(.staff-settings-host) .staff-settings-host .account-settings-layout {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    touch-action: pan-y !important;
+  }
+}
