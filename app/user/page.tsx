@@ -229,6 +229,48 @@ export default function AccountPage() {
   const [paymentLoading, setPaymentLoading] = useState(false);
   const [paymentMessage, setPaymentMessage] = useState("");
   const [methodsLoading, setMethodsLoading] = useState(false);
+  const [hidingOrderId, setHidingOrderId] = useState<string | null>(null);
+
+  async function hideOrderFromHistory(order: Order) {
+    if (!supabase || !customer?.id || hidingOrderId) return;
+
+    const canHide = order.status === "Selesai" || order.status === "Diambil";
+    if (!canHide) return;
+
+    const confirmed = window.confirm(
+      `Sembunyikan riwayat pesanan ${order.ticket_code ?? "ini"} dari dashboard Anda? Data transaksi tetap tersimpan dan tidak dapat dilihat lagi dari riwayat akun Anda.`,
+    );
+    if (!confirmed) return;
+
+    setHidingOrderId(order.id);
+    setErrorMessage("");
+
+    try {
+      const { error } = await supabase.rpc(
+        "customer_hide_ticket_from_history",
+        {
+          p_ticket_id: order.id,
+        },
+      );
+      if (error) throw error;
+
+      setOrders((current) => current.filter((item) => item.id !== order.id));
+      setOrderQuotes((current) => {
+        const next = { ...current };
+        delete next[order.id];
+        return next;
+      });
+    } catch (error) {
+      console.error("Gagal menyembunyikan riwayat pesanan:", error);
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Riwayat pesanan gagal disembunyikan. Silakan coba lagi.",
+      );
+    } finally {
+      setHidingOrderId(null);
+    }
+  }
 
   async function loadOrders(userId: string) {
     if (!supabase) return;
@@ -239,6 +281,7 @@ export default function AccountPage() {
         "id,ticket_code,service_code,created_at,estimated_at,status,payment_status,total_amount",
       )
       .eq("user_id", userId)
+      .is("deleted_at", null)
       .order("created_at", { ascending: false });
 
     if (error) throw error;
@@ -1061,6 +1104,21 @@ export default function AccountPage() {
                           >
                             Kelola Pesanan →
                           </Link>
+
+                          {(order.status === "Selesai" ||
+                            order.status === "Diambil") && (
+                            <button
+                              type="button"
+                              className="account-delete-history-button"
+                              onClick={() => void hideOrderFromHistory(order)}
+                              disabled={hidingOrderId !== null}
+                              aria-label={`Sembunyikan riwayat pesanan ${order.ticket_code ?? ""}`}
+                            >
+                              {hidingOrderId === order.id
+                                ? "Memproses..."
+                                : "Hapus dari Riwayat"}
+                            </button>
+                          )}
                         </div>
                       </article>
                     );
@@ -1150,6 +1208,27 @@ export default function AccountPage() {
       </div>
 
       <style jsx>{`
+        .account-delete-history-button {
+          border: 1px solid #dc6b6b;
+          background: transparent;
+          color: #c53030;
+          border-radius: 8px;
+          padding: 8px 11px;
+          font: inherit;
+          font-size: 0.82rem;
+          cursor: pointer;
+          transition:
+            background 0.2s ease,
+            opacity 0.2s ease;
+        }
+        .account-delete-history-button:hover:not(:disabled) {
+          background: rgba(197, 48, 48, 0.08);
+        }
+        .account-delete-history-button:disabled {
+          opacity: 0.55;
+          cursor: not-allowed;
+        }
+
         .account-side-menu {
           display: flex;
           flex-direction: column;
@@ -1486,6 +1565,11 @@ function CustomerNotifications({ userId }: { userId: string }) {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [deletingNotificationId, setDeletingNotificationId] = useState<
+    string | null
+  >(null);
+  const [deletingAllNotifications, setDeletingAllNotifications] =
+    useState(false);
 
   const loadNotifications = useCallback(async () => {
     if (!supabase || !userId) {
@@ -1554,6 +1638,65 @@ function CustomerNotifications({ userId }: { userId: string }) {
     };
   }, [userId, loadNotifications]);
 
+  const deleteNotification = async (item: NotificationRow) => {
+    if (!supabase || deletingNotificationId || deletingAllNotifications) return;
+    const confirmed = window.confirm(
+      `Hapus notifikasi "${item.title}" dari akun Anda? Tindakan ini tidak dapat dibatalkan.`,
+    );
+    if (!confirmed) return;
+
+    setDeletingNotificationId(item.id);
+    setError("");
+    try {
+      const { error: deleteError } = await supabase
+        .from("notifications")
+        .delete()
+        .eq("id", item.id)
+        .eq("user_id", userId);
+      if (deleteError) throw deleteError;
+      setItems((current) =>
+        current.filter((notification) => notification.id !== item.id),
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Notifikasi gagal dihapus.",
+      );
+    } finally {
+      setDeletingNotificationId(null);
+    }
+  };
+
+  const deleteAllNotifications = async () => {
+    if (
+      !supabase ||
+      items.length === 0 ||
+      deletingNotificationId ||
+      deletingAllNotifications
+    )
+      return;
+    const confirmed = window.confirm(
+      `Hapus semua ${items.length} notifikasi dari akun Anda? Tindakan ini tidak dapat dibatalkan.`,
+    );
+    if (!confirmed) return;
+
+    setDeletingAllNotifications(true);
+    setError("");
+    try {
+      const { error: deleteError } = await supabase
+        .from("notifications")
+        .delete()
+        .eq("user_id", userId);
+      if (deleteError) throw deleteError;
+      setItems([]);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Semua notifikasi gagal dihapus.",
+      );
+    } finally {
+      setDeletingAllNotifications(false);
+    }
+  };
+
   const visibleItems = useMemo(() => {
     const keyword = search.trim().toLowerCase();
 
@@ -1621,14 +1764,33 @@ function CustomerNotifications({ userId }: { userId: string }) {
             <h2>Informasi Terbaru</h2>
             <p>Notifikasi yang dikirim ke akun pelanggan Anda.</p>
           </div>
-          <button
-            type="button"
-            className="notification-refresh"
-            onClick={() => void loadNotifications()}
-            disabled={loading}
-          >
-            {loading ? "Memuat..." : "↻ Muat ulang"}
-          </button>
+          <div className="notification-heading-actions">
+            <button
+              type="button"
+              className="notification-delete-all"
+              onClick={() => void deleteAllNotifications()}
+              disabled={
+                loading ||
+                items.length === 0 ||
+                deletingAllNotifications ||
+                deletingNotificationId !== null
+              }
+            >
+              {deletingAllNotifications ? "Menghapus..." : "Hapus semua"}
+            </button>
+            <button
+              type="button"
+              className="notification-refresh"
+              onClick={() => void loadNotifications()}
+              disabled={
+                loading ||
+                deletingAllNotifications ||
+                deletingNotificationId !== null
+              }
+            >
+              {loading ? "Memuat..." : "↻ Muat ulang"}
+            </button>
+          </div>
         </div>
 
         <div className="notification-tools">
@@ -1718,6 +1880,19 @@ function CustomerNotifications({ userId }: { userId: string }) {
                     {item.ticket_code && (
                       <small>Kode tiket: {item.ticket_code}</small>
                     )}
+                    <button
+                      type="button"
+                      className="notification-delete-one"
+                      onClick={() => void deleteNotification(item)}
+                      disabled={
+                        deletingAllNotifications ||
+                        deletingNotificationId !== null
+                      }
+                    >
+                      {deletingNotificationId === item.id
+                        ? "Menghapus..."
+                        : "Hapus notifikasi"}
+                    </button>
                   </div>
                 </article>
               );
@@ -1807,7 +1982,14 @@ function CustomerNotifications({ userId }: { userId: string }) {
           color: var(--account-muted, #849098);
           font-size: 12px;
         }
+        .notification-heading-actions {
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: flex-end;
+          gap: 8px;
+        }
         .notification-refresh,
+        .notification-delete-all,
         .notification-empty button {
           border: 1px solid var(--account-border, #dce4e8);
           border-radius: 8px;
@@ -1819,7 +2001,25 @@ function CustomerNotifications({ userId }: { userId: string }) {
           font-weight: 650;
           cursor: pointer;
         }
-        .notification-refresh:disabled {
+        .notification-delete-all {
+          border-color: #e6bcbc;
+          color: #a33d3d;
+        }
+        .notification-delete-one {
+          margin-top: 10px;
+          border: 1px solid #e6bcbc;
+          border-radius: 7px;
+          padding: 6px 9px;
+          background: transparent;
+          color: #a33d3d;
+          font: inherit;
+          font-size: 11px;
+          font-weight: 650;
+          cursor: pointer;
+        }
+        .notification-refresh:disabled,
+        .notification-delete-all:disabled,
+        .notification-delete-one:disabled {
           opacity: 0.55;
           cursor: wait;
         }
@@ -1980,6 +2180,10 @@ function CustomerNotifications({ userId }: { userId: string }) {
           }
           .notification-panel-heading {
             align-items: flex-start;
+            flex-direction: column;
+          }
+          .notification-heading-actions {
+            justify-content: flex-start;
           }
           .notification-item-topline {
             align-items: flex-start;

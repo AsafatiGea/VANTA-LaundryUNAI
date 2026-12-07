@@ -16016,3 +16016,624 @@ body:has(.account-page) {
     min-width: 0;
   }
 }
+/* Tambahkan ke stylesheet utama VANTA atau impor file ini secara global. */
+.vanta-chat-online {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.vanta-chat-online-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+
+.vanta-chat-online-dot.is-online {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgb(34 197 94 / 12%);
+}
+
+.vanta-chat-moderation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.vanta-chat-moderation button,
+.vanta-inbox-header-actions button {
+  border: 0;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  padding: 3px 0;
+}
+
+.vanta-chat-moderation button:hover,
+.vanta-inbox-header-actions button:hover {
+  color: #2563eb;
+}
+
+.vanta-inbox-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+/* VANTA LIVE CHAT CUSTOMER + ATTACHMENTS + VOICE */
+.vanta-inbox-customer {
+  grid-template-columns: minmax(0, 1fr) !important;
+  width: 100%;
+  min-width: 0;
+}
+.vanta-inbox-customer .vanta-inbox-chat {
+  min-height: 560px;
+}
+.vanta-inbox-chat-header {
+  gap: 14px;
+}
+.vanta-chat-presence-summary,
+.vanta-chat-online {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vanta-chat-presence-summary {
+  margin-top: 10px;
+  color: #64748b;
+  font-size: 12px;
+}
+.vanta-chat-presence-summary i,
+.vanta-chat-staff-list i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+.vanta-chat-presence-summary i.is-online,
+.vanta-chat-staff-list i {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgb(34 197 94 / 12%);
+}
+.vanta-chat-staff-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 12px;
+  margin-top: 5px;
+}
+.vanta-chat-staff-list span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #27845f;
+  font-size: 11px;
+}
+.vanta-inbox-messages {
+  min-height: 280px;
+  max-height: min(58vh, 680px);
+}
+.vanta-chat-first-message {
+  margin: auto;
+  padding: 28px 16px;
+  color: #71818b;
+  text-align: center;
+  font-size: 13px;
+}
+.vanta-chat-compose {
+  align-items: center;
+  flex-wrap: nowrap;
+}
+.vanta-chat-compose input:not([type="file"]) {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+}
+.vanta-chat-compose .vanta-chat-file-input {
+  display: none;
+}
+.vanta-chat-compose .vanta-chat-tool {
+  min-width: 42px;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid #dce5e8;
+  border-radius: 10px;
+  color: #3976a8;
+  background: #fff;
+  font-size: 19px;
+}
+.vanta-chat-compose .vanta-chat-tool:hover {
+  background: #eaf2f9;
+}
+.vanta-chat-recording {
+  flex: 0 0 auto;
+  color: #c74747;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.vanta-chat-attachment {
+  display: grid;
+  gap: 5px;
+  margin-top: 8px;
+  max-width: min(100%, 360px);
+}
+.vanta-chat-attachment img,
+.vanta-chat-attachment video {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  object-fit: contain;
+  border-radius: 9px;
+  background: #eef2f5;
+}
+.vanta-chat-attachment audio {
+  display: block;
+  width: min(100%, 300px);
+}
+.vanta-chat-attachment small {
+  color: #71818b;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+.vanta-chat-file-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid #dce5e8;
+  border-radius: 9px;
+  background: #fff;
+  color: #285d87;
+  font-size: 12px;
+  font-weight: 700;
+}
+.vanta-chat-security-note {
+  margin: 0;
+  padding: 0 12px 9px;
+  color: #9aa8af;
+  background: #fff;
+  font-size: 10px;
+  text-align: center;
+}
+.vanta-chat-attachment-label {
+  color: #52636c;
+  font-size: 12px;
+}
+@media (max-width: 700px) {
+  .vanta-inbox-customer .vanta-inbox-chat {
+    min-height: 480px;
+  }
+  .vanta-inbox-messages {
+    max-height: 52vh;
+  }
+  .vanta-chat-compose {
+    gap: 6px;
+    padding: 9px;
+  }
+  .vanta-chat-compose .vanta-chat-tool {
+    min-width: 36px;
+    width: 36px;
+    height: 40px;
+  }
+}
+
+/* VANTA LIVE CHAT — SIMPLE CHATGPT-STYLE COMPOSER */
+.vanta-inbox-customer {
+  display: block !important;
+  width: 100%;
+  min-width: 0;
+}
+
+.vanta-inbox-customer .vanta-inbox-chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 540px;
+}
+
+.vanta-inbox-customer .vanta-inbox-placeholder {
+  flex: 1 1 auto;
+  min-height: 220px;
+}
+
+.vanta-chat-compose-simple {
+  position: relative;
+  display: flex !important;
+  align-items: center;
+  gap: 9px;
+  width: calc(100% - 28px);
+  margin: auto 14px 10px !important;
+  padding: 8px 10px !important;
+  min-height: 58px;
+  border: 1px solid #dce3e8 !important;
+  border-radius: 18px !important;
+  background: #fff !important;
+  box-shadow: 0 3px 12px rgba(25, 45, 60, .06);
+}
+
+.vanta-chat-compose-simple .vanta-chat-file-input {
+  display: none !important;
+}
+
+.vanta-chat-attach-wrap {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.vanta-chat-plus,
+.vanta-chat-mic,
+.vanta-chat-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.vanta-chat-plus {
+  color: #334155;
+  background: #f0f3f5;
+  font-size: 25px;
+  font-weight: 400;
+}
+
+.vanta-chat-mic {
+  color: #52616b;
+  background: transparent;
+  font-size: 17px;
+}
+
+.vanta-chat-send {
+  color: #fff;
+  background: #3976a8;
+  font-size: 23px;
+  font-weight: 700;
+}
+
+.vanta-chat-text-input {
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 40px !important;
+  padding: 8px 4px !important;
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  font-size: 13px !important;
+}
+
+.vanta-chat-text-input:focus {
+  box-shadow: none !important;
+}
+
+.vanta-chat-attach-menu {
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  bottom: 48px;
+  width: 225px;
+  padding: 7px;
+  border: 1px solid #e3e8ed;
+  border-radius: 13px;
+  background: #fff;
+  box-shadow: 0 12px 30px rgba(20, 35, 50, .14);
+}
+
+.vanta-chat-attach-menu button {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 10px;
+  border: 0;
+  border-radius: 9px;
+  text-align: left;
+  color: #26323b;
+  background: #fff;
+}
+
+.vanta-chat-attach-menu button:hover {
+  background: #f3f6f8;
+}
+
+.vanta-chat-attach-menu button > span:first-child {
+  font-size: 20px;
+}
+
+.vanta-chat-attach-menu b,
+.vanta-chat-attach-menu small {
+  display: block;
+}
+
+.vanta-chat-attach-menu b {
+  font-size: 12px;
+}
+
+.vanta-chat-attach-menu small {
+  margin-top: 3px;
+  color: #84919a;
+  font-size: 10px;
+}
+
+.vanta-chat-recording-inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 1;
+  color: #c74747;
+  font-size: 12px;
+}
+
+.vanta-chat-recording-inline button {
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: #3976a8;
+  background: #eaf2f9;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.vanta-chat-staff-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 12px;
+  margin-top: 5px;
+}
+
+.vanta-chat-staff-list span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #27845f;
+  font-size: 11px;
+}
+
+.vanta-chat-staff-list i,
+.vanta-chat-presence-summary i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+
+.vanta-chat-staff-list i {
+  background: #22c55e;
+}
+
+.vanta-chat-presence-summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 8px;
+  color: #64748b;
+  font-size: 11px;
+}
+
+.vanta-chat-presence-summary i.is-online {
+  background: #22c55e;
+}
+
+.vanta-chat-attachment {
+  display: grid;
+  gap: 5px;
+  margin-top: 8px;
+  max-width: min(100%, 360px);
+}
+
+.vanta-chat-attachment img,
+.vanta-chat-attachment video {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  object-fit: contain;
+  border-radius: 9px;
+  background: #eef2f5;
+}
+
+.vanta-chat-attachment audio {
+  width: min(100%, 300px);
+}
+
+.vanta-chat-attachment small {
+  color: #71818b;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.vanta-chat-file-link {
+  display: inline-flex;
+  padding: 10px 12px;
+  border: 1px solid #dce5e8;
+  border-radius: 9px;
+  color: #285d87;
+  background: #fff;
+  font-size: 12px;
+}
+
+.vanta-chat-security-note {
+  margin: 0;
+  padding: 0 12px 9px;
+  color: #9aa8af;
+  background: #fff;
+  font-size: 10px;
+  text-align: center;
+}
+
+@media (max-width: 700px) {
+  .vanta-inbox-customer .vanta-inbox-chat {
+    min-height: 480px;
+  }
+
+  .vanta-chat-compose-simple {
+    width: calc(100% - 16px);
+    margin-right: 8px !important;
+    margin-left: 8px !important;
+    gap: 5px;
+  }
+
+  .vanta-chat-plus,
+  .vanta-chat-mic,
+  .vanta-chat-send {
+    width: 34px;
+    height: 34px;
+    flex-basis: 34px;
+  }
+}
+
+/* =========================================================
+   VANTA STAFF LIVE CHAT — CHAT INSIDE THE STAFF DASHBOARD
+   ========================================================= */
+
+.staff-chat-host {
+  width: 100%;
+  min-width: 0;
+  min-height: 620px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* Pastikan komponen chat mengikuti lebar area konten dashboard. */
+.staff-chat-host > * {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* Hindari lebar minimum chat membuat dashboard melebar di layar kecil. */
+.staff-chat-host,
+.staff-chat-host * {
+  min-width: 0;
+}
+
+@media (max-width: 700px) {
+  .staff-chat-host {
+    min-height: 540px;
+  }
+}
+
+/* =========================================================
+   VANTA STAFF — LIVE CHAT EMBEDDED IN STAFF DASHBOARD
+   Chat stays inside .staff-main > .staff-content.
+   ========================================================= */
+
+.staff-app .staff-chat-host {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 22px;
+  overflow: hidden;
+}
+
+.staff-app .staff-chat-host .staff-section-heading {
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 18px;
+}
+
+.staff-app .staff-chat-host .staff-section-heading h2 {
+  margin: 8px 0 6px;
+}
+
+.staff-app .staff-chat-host .staff-section-heading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.staff-app .staff-chat-content {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.staff-app .staff-chat-content .vanta-inbox {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 620px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.staff-app .staff-chat-content .vanta-inbox-list,
+.staff-app .staff-chat-content .vanta-inbox-chat {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.staff-app .staff-chat-content .vanta-inbox-chat {
+  min-height: 620px;
+}
+
+.staff-app .staff-chat-content .vanta-inbox-messages {
+  min-width: 0;
+  overflow-x: hidden;
+}
+
+.staff-app .staff-chat-content .vanta-chat-compose {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.staff-app .staff-chat-content .vanta-chat-text-input {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.staff-app .staff-chat-content .vanta-inbox-state {
+  min-height: 300px;
+}
+
+@media (max-width: 760px) {
+  .staff-app .staff-chat-host {
+    padding: 15px;
+  }
+
+  .staff-app .staff-chat-content .vanta-inbox {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .staff-app .staff-chat-content .vanta-inbox-list {
+    max-height: 220px;
+    overflow-y: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .staff-app .staff-chat-content .vanta-inbox-chat {
+    min-height: 480px;
+  }
+}

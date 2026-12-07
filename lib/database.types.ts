@@ -1100,6 +1100,10 @@ export type Database = {
         };
         Returns: string;
       };
+      customer_hide_ticket_from_history: {
+        Args: { p_ticket_id: string };
+        Returns: undefined;
+      };
       is_vanta_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_vanta_staff: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_vanta_ticket_owner: {

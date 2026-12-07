@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { supabase } from "@/lib/supabase";
 import UnreadBadge from "@/components/UnreadBadge";
-import StaffRequestsPage from "./requests/page";
 import ChatInbox from "@/components/chat/ChatInbox";
+import StaffRequestsPage from "./requests/page";
 import AccountSettingsPage from "./settings/page";
 
 type Service = {
@@ -121,6 +122,7 @@ function toLocalTimeInput(value: string | null) {
 }
 
 export default function Staff() {
+  const pathname = usePathname();
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
@@ -171,7 +173,12 @@ export default function Staff() {
     | "buat-pesanan"
     | "pelanggan"
     | "verifikasi-pembayaran"
-  >("dashboard");
+  >(pathname === "/staff/chat" ? "live-chat" : "dashboard");
+
+  // URL /staff/chat menampilkan Live Chat di dalam shell Dashboard Staff.
+  useEffect(() => {
+    setActiveSection(pathname === "/staff/chat" ? "live-chat" : "dashboard");
+  }, [pathname]);
   const [darkMode, setDarkMode] = useState(false);
 
   useEffect(() => {
@@ -500,6 +507,56 @@ export default function Staff() {
 
     return () => subscription.unsubscribe();
   }, [verifyStaff]);
+
+  // Keep staff/admin presence active across the entire /staff dashboard,
+  // not only while the Live Chat section is mounted.
+  useEffect(() => {
+    if (!supabase || !loggedIn || !staffRole) return;
+
+    let cancelled = false;
+    let presenceChannel: ReturnType<
+      NonNullable<typeof supabase>["channel"]
+    > | null = null;
+
+    async function publishStaffPresence() {
+      const { data, error } = await supabase!.auth.getUser();
+      if (error || !data.user || cancelled) return;
+
+      const channel = supabase!.channel("vanta-live-chat-presence", {
+        config: { presence: { key: data.user.id } },
+      });
+
+      presenceChannel = channel;
+
+      channel.subscribe(async (status) => {
+        if (status !== "SUBSCRIBED" || cancelled) return;
+
+        const identity = {
+          id: data.user.id,
+          role: staffRole === "admin" ? "admin" : "staff",
+          displayName: staffName || "Staff VANTA",
+        };
+
+        const { error: trackError } = await channel.track(identity);
+        if (trackError) {
+          console.error(
+            "Gagal mengirim status online Staff VANTA:",
+            trackError,
+          );
+        }
+      });
+    }
+
+    void publishStaffPresence();
+
+    return () => {
+      cancelled = true;
+      if (presenceChannel && supabase) {
+        void supabase.removeChannel(presenceChannel);
+        presenceChannel = null;
+      }
+    };
+  }, [loggedIn, staffName, staffRole]);
 
   async function logout() {
     if (!supabase) return;
@@ -1245,6 +1302,7 @@ export default function Staff() {
             className={`sidebar-link${activeSection === "dashboard" ? " active" : ""}`}
             onClick={() => {
               setActiveSection("dashboard");
+              setMobileMenuOpen(false);
             }}
           >
             ▦ Dashboard
@@ -1259,6 +1317,7 @@ export default function Staff() {
             className={`sidebar-link${activeSection === "pesanan" ? " active" : ""}`}
             onClick={() => {
               setActiveSection("pesanan");
+              setMobileMenuOpen(false);
             }}
           >
             ▤ Daftar pesanan
@@ -1269,6 +1328,7 @@ export default function Staff() {
             className={`sidebar-link${activeSection === "buat-pesanan" ? " active" : ""}`}
             onClick={() => {
               setActiveSection("buat-pesanan");
+              setMobileMenuOpen(false);
             }}
           >
             ＋ Buat pesanan
@@ -1279,6 +1339,7 @@ export default function Staff() {
             className={`sidebar-link${activeSection === "verifikasi-pembayaran" ? " active" : ""}`}
             onClick={() => {
               setActiveSection("verifikasi-pembayaran");
+              setMobileMenuOpen(false);
             }}
           >
             ◈ Verifikasi Pembayaran
@@ -1296,26 +1357,30 @@ export default function Staff() {
             className={`sidebar-link${activeSection === "permintaan-user" ? " active" : ""}`}
             onClick={() => {
               setActiveSection("permintaan-user");
+              setMobileMenuOpen(false);
             }}
           >
             Permintaan User <UnreadBadge kind="requests" />
           </button>
 
-          <button
-            type="button"
+          <Link
+            href="/staff/chat"
             className={`sidebar-link${activeSection === "live-chat" ? " active" : ""}`}
             onClick={() => {
-              setActiveSection("live-chat");
+              if (window.matchMedia("(max-width: 800px)").matches) {
+                setMobileMenuOpen(false);
+              }
             }}
           >
             ◉ Live Chat
-          </button>
+          </Link>
 
           <button
             type="button"
             className={`sidebar-link${activeSection === "pelanggan" ? " active" : ""}`}
             onClick={() => {
               setActiveSection("pelanggan");
+              setMobileMenuOpen(false);
             }}
           >
             ♙ Data pelanggan
@@ -1330,6 +1395,7 @@ export default function Staff() {
             className={`sidebar-link${activeSection === "pengaturan-akun" ? " active" : ""}`}
             onClick={() => {
               setActiveSection("pengaturan-akun");
+              setMobileMenuOpen(false);
             }}
           >
             ⚙ Pengaturan Akun
@@ -1367,6 +1433,15 @@ export default function Staff() {
           </button>
         </div>
       </aside>
+
+      {mobileMenuOpen && (
+        <button
+          type="button"
+          className="vanta-drawer-backdrop is-open"
+          aria-label="Tutup menu navigasi"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
 
       <div className="staff-main">
         <header className="staff-topbar">
@@ -1503,21 +1578,207 @@ export default function Staff() {
           )}
 
           {activeSection === "live-chat" && (
-            <section
-              id="live-chat"
-              className="staff-section-card staff-chat-host"
+            <div
+              className="staff-live-chat-page"
+              style={{
+                width: "100%",
+                minWidth: 0,
+                padding: "8px 0 18px",
+              }}
             >
-              <div className="staff-section-heading">
+              <nav
+                aria-label="Breadcrumb"
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  gap: "9px",
+                  marginBottom: "22px",
+                  color: "#89959e",
+                  fontSize: "11px",
+                  fontWeight: 600,
+                }}
+              >
+                <Link
+                  href="/staff"
+                  style={{ color: "#3976a8", textDecoration: "none" }}
+                >
+                  Dashboard Staff
+                </Link>
+                <span>/</span>
+                <span>Pelayanan pelanggan</span>
+                <span>/</span>
+                <strong style={{ color: "#42515b" }}>Live Chat</strong>
+              </nav>
+
+              <header
+                style={{
+                  display: "flex",
+                  alignItems: "flex-end",
+                  justifyContent: "space-between",
+                  flexWrap: "wrap",
+                  gap: "20px",
+                  marginBottom: "24px",
+                }}
+              >
                 <div>
-                  <span className="section-eyebrow">
+                  <span
+                    style={{
+                      display: "inline-block",
+                      marginBottom: "9px",
+                      color: "#3976a8",
+                      fontSize: "10px",
+                      fontWeight: 800,
+                      letterSpacing: "1.35px",
+                    }}
+                  >
                     CUSTOMER COMMUNICATION
                   </span>
-                  <h2>Live Chat VANTA</h2>
-                  <p>Pusat komunikasi pelanggan dan Staff VANTA.</p>
+                  <h2
+                    style={{
+                      margin: 0,
+                      color: "var(--text, #202c35)",
+                      fontSize: "clamp(25px, 3vw, 32px)",
+                      fontWeight: 800,
+                      letterSpacing: "-1px",
+                    }}
+                  >
+                    Live Chat VANTA
+                  </h2>
+                  <p
+                    style={{
+                      maxWidth: "680px",
+                      margin: "9px 0 0",
+                      color: "var(--muted, #71808a)",
+                      fontSize: "13px",
+                      lineHeight: 1.7,
+                    }}
+                  >
+                    Kelola percakapan pelanggan, tanggapi pertanyaan, dan bantu
+                    pelanggan mendapatkan informasi layanan laundry.
+                  </p>
                 </div>
-              </div>
-              <ChatInbox />
-            </section>
+
+                <Link
+                  href="/staff"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: "9px",
+                    minHeight: "42px",
+                    padding: "0 15px",
+                    border: "1px solid #dce4e9",
+                    borderRadius: "10px",
+                    background: "#fff",
+                    color: "#405361",
+                    fontSize: "12px",
+                    fontWeight: 700,
+                    textDecoration: "none",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  ← Kembali ke Dashboard
+                </Link>
+              </header>
+
+              <section
+                aria-label="Pusat Live Chat"
+                style={{
+                  minWidth: 0,
+                  overflow: "hidden",
+                  border: "1px solid #e1e7ec",
+                  borderRadius: "17px",
+                  background: "#fff",
+                  boxShadow: "0 8px 28px rgba(26, 42, 54, 0.055)",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: "16px",
+                    padding: "19px 22px",
+                    borderBottom: "1px solid #e9eef1",
+                  }}
+                >
+                  <div>
+                    <h3
+                      style={{
+                        margin: 0,
+                        color: "#2a3740",
+                        fontSize: "14px",
+                        fontWeight: 800,
+                      }}
+                    >
+                      Pusat Percakapan
+                    </h3>
+                    <p
+                      style={{
+                        margin: "5px 0 0",
+                        color: "#84919a",
+                        fontSize: "11px",
+                      }}
+                    >
+                      Daftar pelanggan dan pesan masuk.
+                    </p>
+                  </div>
+                  <span
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "7px",
+                      padding: "7px 10px",
+                      border: "1px solid #dcefe5",
+                      borderRadius: "999px",
+                      background: "#f0f8f3",
+                      color: "#287653",
+                      fontSize: "10px",
+                      fontWeight: 700,
+                    }}
+                  >
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        width: "7px",
+                        height: "7px",
+                        borderRadius: "50%",
+                        background: "#2e9a68",
+                      }}
+                    />
+                    Layanan chat
+                  </span>
+                </div>
+
+                <div
+                  className="staff-chat-content"
+                  style={{
+                    minWidth: 0,
+                    minHeight: "600px",
+                    background: "#fff",
+                  }}
+                >
+                  <ChatInbox />
+                </div>
+              </section>
+
+              <footer
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  flexWrap: "wrap",
+                  gap: "16px",
+                  padding: "17px 3px 0",
+                  color: "#98a3aa",
+                  fontSize: "10px",
+                }}
+              >
+                <span>VANTA · LaundryUNAI</span>
+                <span>Sistem Pelayanan Pelanggan</span>
+              </footer>
+            </div>
           )}
 
           {activeSection === "pengaturan-akun" && (
