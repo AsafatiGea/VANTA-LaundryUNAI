@@ -10,6 +10,12 @@ import ChatInbox from "@/components/chat/ChatInbox";
 import StaffRequestsPage from "./requests/page";
 import AccountSettingsPage from "./settings/page";
 
+type StaffPresenceMember = {
+  id: string;
+  role: "user" | "staff" | "admin";
+  displayName: string;
+};
+
 type Service = {
   service_code: string;
   service_name: string;
@@ -138,6 +144,9 @@ export default function Staff() {
   const [staffName, setStaffName] = useState("Petugas VANTA");
   const [staffRole, setStaffRole] = useState("");
   const [staffAvatarUrl, setStaffAvatarUrl] = useState("");
+  const [onlineCustomers, setOnlineCustomers] = useState<StaffPresenceMember[]>(
+    [],
+  );
 
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [customerLoading, setCustomerLoading] = useState(false);
@@ -536,8 +545,8 @@ export default function Staff() {
     return () => subscription.unsubscribe();
   }, [verifyStaff]);
 
-  // Keep staff/admin presence active across the entire /staff dashboard,
-  // not only while the Live Chat section is mounted.
+  // Satu channel Presence untuk Staff: mempublikasikan status Staff
+  // sekaligus menerima daftar pelanggan online. Listener dipasang SEBELUM subscribe.
   useEffect(() => {
     if (!supabase || !loggedIn || !staffRole) return;
 
@@ -556,35 +565,55 @@ export default function Staff() {
 
       presenceChannel = channel;
 
-      channel.subscribe(async (status) => {
-        if (status !== "SUBSCRIBED" || cancelled) return;
+      const updateOnlineCustomers = () => {
+        const members = Object.values(
+          channel.presenceState<StaffPresenceMember>(),
+        ).flat();
 
-        const identity = {
-          id: data.user.id,
-          role: staffRole === "admin" ? "admin" : "staff",
-          displayName: staffName || "Staff VANTA",
-        };
+        const customers = members.filter((member) => member.role === "user");
+        const uniqueCustomers = Array.from(
+          new Map(customers.map((member) => [member.id, member])).values(),
+        );
 
-        const trackStatus = await channel.track(identity);
-        if (trackStatus !== "ok") {
-          console.error(
-            "Gagal mengirim status online Staff VANTA:",
-            trackStatus,
-          );
-        }
-      });
+        if (!cancelled) setOnlineCustomers(uniqueCustomers);
+      };
+
+      channel
+        .on("presence", { event: "sync" }, updateOnlineCustomers)
+        .on("presence", { event: "join" }, updateOnlineCustomers)
+        .on("presence", { event: "leave" }, updateOnlineCustomers)
+        .subscribe(async (status) => {
+          if (status !== "SUBSCRIBED" || cancelled) return;
+
+          const identity: StaffPresenceMember = {
+            id: data.user.id,
+            role: staffRole === "admin" ? "admin" : "staff",
+            displayName: staffName || "Staff VANTA",
+          };
+
+          const trackStatus = await channel.track(identity);
+          if (trackStatus !== "ok") {
+            console.error(
+              "Gagal mengirim status online Staff VANTA:",
+              trackStatus,
+            );
+          }
+
+          updateOnlineCustomers();
+        });
     }
 
     void publishStaffPresence();
 
     return () => {
       cancelled = true;
+      setOnlineCustomers([]);
       if (presenceChannel && supabase) {
         void supabase.removeChannel(presenceChannel);
         presenceChannel = null;
       }
     };
-  }, [loggedIn, staffName, staffRole]);
+  }, [loggedIn, staffRole]);
 
   async function logout() {
     if (!supabase) return;
@@ -1768,7 +1797,7 @@ export default function Staff() {
                     background: "#fff",
                   }}
                 >
-                  <ChatInbox />
+                  <ChatInbox onlineCustomers={onlineCustomers} />
                 </div>
               </section>
 

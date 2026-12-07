@@ -5,7 +5,6 @@ import { supabase } from "@/lib/supabase";
 import {
   deleteChatMessage,
   editChatMessage,
-  getChatPresenceIdentity,
   getChatRole,
   getCurrentChatUser,
   getInboxConversations,
@@ -30,7 +29,11 @@ import ChatMessage from "./ChatMessage";
 type PresenceMember = { id: string; role: ChatRole; displayName: string };
 type RenderAttachment = ChatAttachment & { url: string };
 
-export default function ChatInbox() {
+export default function ChatInbox({
+  onlineCustomers: externalOnlineCustomers,
+}: {
+  onlineCustomers?: PresenceMember[];
+} = {}) {
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
   const [selected, setSelected] = useState<ChatConversation | null>(null);
   const [messages, setMessages] = useState<ChatMessageType[]>([]);
@@ -96,10 +99,9 @@ export default function ChatInbox() {
 
     async function initialize() {
       try {
-        const [nextRole, user, identity] = await Promise.all([
+        const [nextRole, user] = await Promise.all([
           getChatRole(),
           getCurrentChatUser(),
-          getChatPresenceIdentity(),
         ]);
         if (!active) return;
         setRole(nextRole);
@@ -163,34 +165,68 @@ export default function ChatInbox() {
             );
         });
 
-        if (supabase) {
+        // Presence Staff dikelola oleh app/staff/page.tsx agar hanya ada
+        // satu channel pada sesi Staff. Sisi pelanggan tetap mengelola channel
+        // sendiri untuk mengirim status online dan melihat Staff yang aktif.
+        if (supabase && nextRole === "user") {
+          const identity: PresenceMember = {
+            id: user.id,
+            role: "user",
+            displayName: String(
+              user.user_metadata?.display_name ||
+                user.user_metadata?.full_name ||
+                user.email ||
+                "Pelanggan",
+            ),
+          };
+
           const presence = supabase.channel("vanta-live-chat-presence", {
             config: { presence: { key: user.id } },
           });
           presenceChannelRef.current = presence;
-          presence
-            .on("presence", { event: "sync" }, () => {
-              const members = Object.values(
-                presence.presenceState<PresenceMember>(),
-              ).flat();
-              const unique = (list: PresenceMember[]) =>
-                Array.from(
-                  new Map(list.map((member) => [member.id, member])).values(),
-                );
-              setOnlineStaff(
-                unique(
-                  members.filter(
-                    (member) =>
-                      member.role === "staff" || member.role === "admin",
-                  ),
+
+          const updatePresence = () => {
+            const members = Object.values(
+              presence.presenceState<PresenceMember>(),
+            ).flat();
+
+            const unique = (list: PresenceMember[]) =>
+              Array.from(
+                new Map(list.map((member) => [member.id, member])).values(),
+              );
+
+            setOnlineStaff(
+              unique(
+                members.filter(
+                  (member) =>
+                    member.role === "staff" || member.role === "admin",
                 ),
-              );
-              setOnlineCustomers(
-                unique(members.filter((member) => member.role === "user")),
-              );
-            })
+              ),
+            );
+            setOnlineCustomers(
+              unique(members.filter((member) => member.role === "user")),
+            );
+          };
+
+          // Daftarkan semua callback Presence sebelum subscribe.
+          presence
+            .on("presence", { event: "sync" }, updatePresence)
+            .on("presence", { event: "join" }, updatePresence)
+            .on("presence", { event: "leave" }, updatePresence)
             .subscribe(async (status) => {
-              if (status === "SUBSCRIBED") await presence.track(identity);
+              if (!active) return;
+
+              if (status === "SUBSCRIBED") {
+                const trackStatus = await presence.track(identity);
+                if (trackStatus !== "ok") {
+                  setError("Status online pelanggan belum berhasil dikirim.");
+                }
+                updatePresence();
+              } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+                setError(
+                  "Koneksi status online gagal. Periksa koneksi Supabase.",
+                );
+              }
             });
         }
       } catch (err) {
@@ -212,8 +248,9 @@ export default function ChatInbox() {
       active = false;
       if (inboxChannel && supabase) void supabase.removeChannel(inboxChannel);
       if (presenceChannelRef.current && supabase) {
-        void supabase.removeChannel(presenceChannelRef.current);
+        const presenceChannel = presenceChannelRef.current;
         presenceChannelRef.current = null;
+        void supabase.removeChannel(presenceChannel);
       }
     };
   }, []);
@@ -462,7 +499,11 @@ export default function ChatInbox() {
   if (!allowed)
     return <div className="vanta-inbox-state">{error || "Akses ditolak."}</div>;
 
-  const onlineList = role === "user" ? onlineStaff : onlineCustomers;
+  const visibleOnlineCustomers =
+    role === "user"
+      ? onlineCustomers
+      : (externalOnlineCustomers ?? onlineCustomers);
+  const onlineList = role === "user" ? onlineStaff : visibleOnlineCustomers;
   const onlineLabel = role === "user" ? "Staff" : "Pelanggan";
 
   return (
@@ -476,10 +517,122 @@ export default function ChatInbox() {
             <h2>Live Chat</h2>
             <p>{conversations.length} percakapan</p>
             <div className="vanta-chat-presence-summary">
-              <i className={onlineCustomers.length ? "is-online" : ""} />
-              {onlineCustomers.length} pelanggan online
+              <i className={visibleOnlineCustomers.length ? "is-online" : ""} />
+              {visibleOnlineCustomers.length} pelanggan online
             </div>
+
+            {visibleOnlineCustomers.length > 0 && (
+              <div
+                className="vanta-chat-active-customers"
+                style={{
+                  padding: "12px 14px",
+                  borderTop: "1px solid #e9eef1",
+                  borderBottom: "1px solid #e9eef1",
+                  background: "#fbfdfc",
+                }}
+              >
+                <strong
+                  style={{
+                    display: "block",
+                    marginBottom: "9px",
+                    color: "#42515b",
+                    fontSize: "11px",
+                    fontWeight: 800,
+                  }}
+                >
+                  Pelanggan sedang aktif
+                </strong>
+                <div style={{ display: "grid", gap: "7px" }}>
+                  {visibleOnlineCustomers.map((customer) => {
+                    const customerConversation = conversations.find(
+                      (item) => item.user_id === customer.id,
+                    );
+
+                    return (
+                      <button
+                        key={customer.id}
+                        type="button"
+                        onClick={() => {
+                          if (customerConversation) {
+                            setSelected(customerConversation);
+                            setError("");
+                          }
+                        }}
+                        disabled={!customerConversation}
+                        title={
+                          customerConversation
+                            ? "Buka percakapan pelanggan"
+                            : "Pelanggan sedang online, belum memulai percakapan"
+                        }
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "8px",
+                          width: "100%",
+                          padding: "7px 8px",
+                          border: "1px solid #e5ece8",
+                          borderRadius: "8px",
+                          background: "#fff",
+                          color: "#42515b",
+                          textAlign: "left",
+                          cursor: customerConversation ? "pointer" : "default",
+                          opacity: customerConversation ? 1 : 0.75,
+                        }}
+                      >
+                        <i
+                          aria-hidden="true"
+                          style={{
+                            width: "8px",
+                            height: "8px",
+                            flex: "0 0 8px",
+                            borderRadius: "50%",
+                            background: "#2e9a68",
+                          }}
+                        />
+                        <span style={{ minWidth: 0, flex: 1 }}>
+                          <span
+                            style={{
+                              display: "block",
+                              overflow: "hidden",
+                              color: "#34434c",
+                              fontSize: "11px",
+                              fontWeight: 700,
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {customer.displayName || "Pelanggan"}
+                          </span>
+                          <span
+                            style={{
+                              display: "block",
+                              color: "#8a969d",
+                              fontSize: "10px",
+                            }}
+                          >
+                            {customerConversation
+                              ? "Buka percakapan"
+                              : "Belum ada percakapan"}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </header>
+          <div
+            style={{
+              padding: "12px 14px 7px",
+              color: "#84919a",
+              fontSize: "10px",
+              fontWeight: 800,
+              letterSpacing: ".5px",
+            }}
+          >
+            DAFTAR PERCAKAPAN
+          </div>
           {conversations.length === 0 ? (
             <p className="vanta-inbox-empty">Belum ada percakapan pelanggan.</p>
           ) : (
