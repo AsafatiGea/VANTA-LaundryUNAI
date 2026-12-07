@@ -11,9 +11,9 @@ type Section =
   | "services"
   | "reports"
   | "ratings"
-  | "accounts"
   | "staff"
   | "payments"
+  | "logistics"
   | "settings";
 
 type Ticket = {
@@ -163,6 +163,19 @@ export default function AdminPage() {
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [settingsSaving, setSettingsSaving] = useState(false);
 
+  // Profil akun Admin (Supabase Auth user metadata)
+  const [profileName, setProfileName] = useState("");
+  const [profileEmail, setProfileEmail] = useState("");
+  const [profilePhone, setProfilePhone] = useState("");
+  const [profileAvatarUrl, setProfileAvatarUrl] = useState("");
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const [profilePassword, setProfilePassword] = useState("");
+  const [profilePasswordConfirm, setProfilePasswordConfirm] = useState("");
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileMessage, setProfileMessage] = useState("");
+  const [profileError, setProfileError] = useState("");
+
   useEffect(() => {
     if (window.matchMedia("(max-width: 800px)").matches) {
       setSidebarOpen(false);
@@ -180,9 +193,9 @@ export default function AdminPage() {
         "/admin/reports": "reports",
         "/admin/ratings": "ratings",
         "/admin/live-chat": "live-chat",
-        "/admin/account": "accounts",
         "/admin/staff": "staff",
         "/admin/payments": "payments",
+        "/admin/logistics": "logistics",
         "/admin/settings": "settings",
       };
 
@@ -196,6 +209,180 @@ export default function AdminPage() {
 
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadAdminProfile() {
+      if (!supabase) {
+        setProfileError("Supabase belum dikonfigurasi.");
+        setProfileLoading(false);
+        return;
+      }
+
+      try {
+        const { data, error: userError } = await supabase.auth.getUser();
+        if (userError) throw userError;
+        if (!data.user) throw new Error("Silakan login sebagai Admin.");
+
+        if (cancelled) return;
+        setProfileName(
+          String(
+            data.user.user_metadata?.display_name ??
+              data.user.user_metadata?.full_name ??
+              "",
+          ),
+        );
+        setProfileEmail(data.user.email ?? "");
+        setProfilePhone(String(data.user.user_metadata?.phone ?? ""));
+        setProfileAvatarUrl(String(data.user.user_metadata?.avatar_url ?? ""));
+        setProfileError("");
+      } catch (loadError) {
+        if (!cancelled) {
+          setProfileError(
+            loadError instanceof Error
+              ? loadError.message
+              : "Profil Admin gagal dimuat.",
+          );
+        }
+      } finally {
+        if (!cancelled) setProfileLoading(false);
+      }
+    }
+
+    void loadAdminProfile();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function uploadAdminAvatar(file: File) {
+    setProfileError("");
+    setProfileMessage("");
+
+    if (!supabase) {
+      setProfileError("Supabase belum dikonfigurasi.");
+      return;
+    }
+    if (!file.type.startsWith("image/")) {
+      setProfileError("File foto harus berupa gambar.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setProfileError("Ukuran foto maksimal 5 MB.");
+      return;
+    }
+
+    setAvatarUploading(true);
+    try {
+      const { data: authData, error: authError } =
+        await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (!authData.user) throw new Error("Sesi Admin tidak ditemukan.");
+
+      const extension = file.name.split(".").pop()?.toLowerCase() || "jpg";
+      const filePath = `${authData.user.id}/admin-avatar-${Date.now()}.${extension}`;
+      const { error: uploadError } = await supabase.storage
+        .from("avatars")
+        .upload(filePath, file, {
+          cacheControl: "3600",
+          upsert: true,
+          contentType: file.type,
+        });
+      if (uploadError) throw uploadError;
+
+      const { data: publicUrlData } = supabase.storage
+        .from("avatars")
+        .getPublicUrl(filePath);
+      const avatarUrl = publicUrlData.publicUrl;
+
+      const { error: metadataError } = await supabase.auth.updateUser({
+        data: {
+          display_name: profileName.trim(),
+          phone: profilePhone.trim(),
+          avatar_url: avatarUrl,
+        },
+      });
+      if (metadataError) throw metadataError;
+
+      setProfileAvatarUrl(avatarUrl);
+      setProfileMessage(
+        "Foto profil berhasil diunggah dan disimpan di Supabase Storage.",
+      );
+    } catch (uploadError) {
+      setProfileError(
+        uploadError instanceof Error
+          ? uploadError.message
+          : "Foto profil gagal diunggah.",
+      );
+    } finally {
+      setAvatarUploading(false);
+    }
+  }
+
+  async function saveAdminProfile(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setProfileError("");
+    setProfileMessage("");
+
+    if (!supabase) {
+      setProfileError("Supabase belum dikonfigurasi.");
+      return;
+    }
+    if (!profileName.trim() || !profileEmail.trim()) {
+      setProfileError("Nama dan email Admin wajib diisi.");
+      return;
+    }
+    if (profilePassword && profilePassword.length < 8) {
+      setProfileError("Password baru minimal 8 karakter.");
+      return;
+    }
+    if (profilePassword !== profilePasswordConfirm) {
+      setProfileError("Konfirmasi password baru tidak sama.");
+      return;
+    }
+
+    setProfileSaving(true);
+    try {
+      const attributes: {
+        email?: string;
+        password?: string;
+        data?: Record<string, string>;
+      } = {
+        data: {
+          display_name: profileName.trim(),
+          phone: profilePhone.trim(),
+          avatar_url: profileAvatarUrl,
+        },
+      };
+
+      const currentEmail =
+        (await supabase.auth.getUser()).data.user?.email ?? "";
+      if (profileEmail.trim().toLowerCase() !== currentEmail.toLowerCase()) {
+        attributes.email = profileEmail.trim().toLowerCase();
+      }
+      if (profilePassword) attributes.password = profilePassword;
+
+      const { error: updateError } = await supabase.auth.updateUser(attributes);
+      if (updateError) throw updateError;
+
+      setProfilePassword("");
+      setProfilePasswordConfirm("");
+      setProfileMessage(
+        attributes.email
+          ? "Profil berhasil diperbarui. Periksa email untuk konfirmasi perubahan alamat email jika diminta Supabase."
+          : "Profil Admin berhasil diperbarui.",
+      );
+    } catch (updateError) {
+      setProfileError(
+        updateError instanceof Error
+          ? updateError.message
+          : "Profil Admin gagal diperbarui.",
+      );
+    } finally {
+      setProfileSaving(false);
+    }
+  }
 
   async function handleAdminSignOut() {
     if (!supabase || signingOut) return;
@@ -222,9 +409,9 @@ export default function AdminPage() {
       reports: "/admin/reports",
       ratings: "/admin/ratings",
       "live-chat": "/admin/live-chat",
-      accounts: "/admin/account",
       staff: "/admin/staff",
       payments: "/admin/payments",
+      logistics: "/admin/logistics",
       settings: "/admin/settings",
     };
 
@@ -603,6 +790,7 @@ export default function AdminPage() {
 
   // Memuat direktori akun
   const loadAccounts = useCallback(async () => {
+    setAccountLoading(true);
     if (!supabase) throw new Error("Supabase belum dikonfigurasi.");
 
     const { data: auth, error: authError } = await supabase.auth.getUser();
@@ -937,8 +1125,10 @@ export default function AdminPage() {
   const staffAccountCount = accountRows.filter(
     (account) => account.role.toLowerCase() === "staff",
   ).length;
-  const adminAccountCount = accountRows.filter(
-    (account) => account.role.toLowerCase() === "admin",
+  const userAccountCount = accountRows.filter((account) =>
+    ["user", "customer", "pelanggan"].includes(
+      (account.role ?? "").toLowerCase(),
+    ),
   ).length;
   const averageRating = ratingRows.length
     ? ratingRows.reduce((sum, rating) => sum + Number(rating.rating ?? 0), 0) /
@@ -981,10 +1171,10 @@ export default function AdminPage() {
     services: "Layanan & Harga",
     reports: "Laporan Operasional",
     ratings: "Ulasan Pelanggan",
-    accounts: "Direktori Pengguna",
     staff: "Tambah Staff",
     payments: "Manajemen Pembayaran",
-    settings: "Pengaturan Operasional",
+    logistics: "Biaya Logistik per Pesanan",
+    settings: "Pengaturan Admin",
   }[activeSection];
 
   const sectionDescription = {
@@ -993,10 +1183,10 @@ export default function AdminPage() {
     services: "Kelola katalog layanan dan tarif laundry.",
     reports: "Ringkasan tiket dan pembayaran dari database Supabase.",
     ratings: "Penilaian dan komentar pelanggan VANTA Laundry.",
-    accounts: "Daftar akun pengguna dan peran yang tersimpan di Supabase.",
     staff: "Buat akun petugas VANTA yang hanya dapat didaftarkan oleh Admin.",
     payments: "Pantau transaksi dan status pembayaran pelanggan.",
-    settings: "Atur biaya penjemputan dan pengantaran pesanan.",
+    logistics: "Atur biaya penjemputan dan pengantaran untuk setiap pesanan.",
+    settings: "Kelola informasi profil dan keamanan akun Admin.",
   }[activeSection];
 
   return (
@@ -1172,15 +1362,6 @@ export default function AdminPage() {
             <span aria-hidden="true">♧</span>
             Tambah Staff
           </button>
-          <button
-            type="button"
-            className={`admin-sidebar-link${activeSection === "accounts" ? " active" : ""}`}
-            onClick={() => navigateSection("accounts")}
-            aria-current={activeSection === "accounts" ? "page" : undefined}
-          >
-            <span aria-hidden="true">♙</span>
-            Akun Admin
-          </button>
         </div>
 
         <div
@@ -1209,22 +1390,37 @@ export default function AdminPage() {
           </span>
           <button
             type="button"
+            className={`admin-sidebar-link${activeSection === "logistics" ? " active" : ""}`}
+            onClick={() => navigateSection("logistics")}
+            aria-current={activeSection === "logistics" ? "page" : undefined}
+          >
+            <span aria-hidden="true">↗</span>
+            Biaya Logistik per Pesanan
+          </button>
+          <button
+            type="button"
             className={`admin-sidebar-link${activeSection === "settings" ? " active" : ""}`}
             onClick={() => navigateSection("settings")}
             aria-current={activeSection === "settings" ? "page" : undefined}
           >
             <span aria-hidden="true">⚙</span>
-            Pengaturan
+            Pengaturan Admin
           </button>
         </div>
 
         <div className="admin-sidebar-bottom">
           <div className="admin-sidebar-user">
-            <span className="admin-sidebar-avatar">A</span>
+            <span className="admin-sidebar-avatar">
+              {profileAvatarUrl ? (
+                <img src={profileAvatarUrl} alt="Foto profil Admin" />
+              ) : (
+                profileName.trim().charAt(0).toUpperCase() || "A"
+              )}
+            </span>
 
             <span>
-              <strong>Administrator</strong>
-              <small>VANTA ADMIN</small>
+              <strong>{profileName.trim() || "Administrator"}</strong>
+              <small>{profileEmail || "VANTA ADMIN"}</small>
             </span>
           </div>
 
@@ -1891,14 +2087,34 @@ export default function AdminPage() {
                     pengguna.
                   </p>
                 </div>
-                <strong>
-                  {
-                    accountRows.filter(
-                      (account) => account.role?.toLowerCase() === "staff",
-                    ).length
-                  }{" "}
-                  Staff
-                </strong>
+                <div className="staff-list-actions">
+                  <strong>
+                    {
+                      accountRows.filter(
+                        (account) => account.role?.toLowerCase() === "staff",
+                      ).length
+                    }{" "}
+                    Staff
+                  </strong>
+                  <button
+                    type="button"
+                    className="payments-refresh-button"
+                    onClick={() => {
+                      setAccountLoading(true);
+                      void loadAccounts().catch((loadError: unknown) => {
+                        setAccountError(
+                          loadError instanceof Error
+                            ? loadError.message
+                            : "Daftar Staff gagal dimuat.",
+                        );
+                        setAccountLoading(false);
+                      });
+                    }}
+                    disabled={accountLoading}
+                  >
+                    {accountLoading ? "Memuat…" : "↻ Muat ulang"}
+                  </button>
+                </div>
               </div>
               {accountLoading ? (
                 <div className="accounts-empty">Memuat daftar Staff…</div>
@@ -1944,141 +2160,6 @@ export default function AdminPage() {
                             </td>
                           </tr>
                         ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
-          </div>
-        )}
-
-        {/* TAB DIREKTORI PENGGUNA */}
-        {activeSection === "accounts" && (
-          <div className="accounts-content">
-            <section className="accounts-summary">
-              <article className="accounts-summary-card">
-                <span>Total akun</span>
-                <strong>
-                  {accountLoading
-                    ? "…"
-                    : accountRows.length.toLocaleString("id-ID")}
-                </strong>
-                <small>Akun yang terdaftar</small>
-              </article>
-              <article className="accounts-summary-card">
-                <span>Akun Admin</span>
-                <strong>
-                  {accountLoading
-                    ? "…"
-                    : accountRows
-                        .filter(
-                          (account) => account.role?.toLowerCase() === "admin",
-                        )
-                        .length.toLocaleString("id-ID")}
-                </strong>
-                <small>Memiliki akses administrator</small>
-              </article>
-              <article className="accounts-summary-card">
-                <span>Akun Staff</span>
-                <strong>
-                  {accountLoading
-                    ? "…"
-                    : accountRows
-                        .filter(
-                          (account) => account.role?.toLowerCase() === "staff",
-                        )
-                        .length.toLocaleString("id-ID")}
-                </strong>
-                <small>Memiliki akses staff</small>
-              </article>
-            </section>
-
-            <section className="admin-panel accounts-panel">
-              <div className="admin-panel-heading accounts-heading">
-                <div>
-                  <span className="admin-section-eyebrow">USER DIRECTORY</span>
-                  <h2>Direktori pengguna</h2>
-                  <p>
-                    Akun dari Supabase Auth beserta informasi profil dan role.
-                  </p>
-                </div>
-                <span className="accounts-count">
-                  {accountLoading ? "Memuat…" : `${accountRows.length} akun`}
-                </span>
-              </div>
-
-              {accountError && (
-                <div className="accounts-alert" role="alert">
-                  <span>{accountError}</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAccountLoading(true);
-                      void loadAccounts().catch((loadError: unknown) => {
-                        setAccountError(
-                          loadError instanceof Error
-                            ? loadError.message
-                            : "Direktori akun gagal dimuat.",
-                        );
-                        setAccountLoading(false);
-                      });
-                    }}
-                  >
-                    Coba lagi
-                  </button>
-                </div>
-              )}
-
-              {accountLoading ? (
-                <div className="accounts-empty">Memuat direktori akun…</div>
-              ) : accountRows.length === 0 ? (
-                <div className="accounts-empty">
-                  <strong>Belum ada akun</strong>
-                  <span>
-                    Belum ada data akun yang dikembalikan oleh Supabase.
-                  </span>
-                </div>
-              ) : (
-                <div className="accounts-table-wrap">
-                  <table className="accounts-table">
-                    <thead>
-                      <tr>
-                        <th>Nama</th>
-                        <th>Email</th>
-                        <th>Telepon</th>
-                        <th>Role</th>
-                        <th>Terdaftar</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {accountRows.map((account) => (
-                        <tr key={account.id}>
-                          <td data-label="Nama">
-                            <strong>{account.display_name || "—"}</strong>
-                          </td>
-                          <td data-label="Email">{account.email || "—"}</td>
-                          <td data-label="Telepon">{account.phone || "—"}</td>
-                          <td data-label="Role">
-                            <span
-                              className={`accounts-role accounts-role-${(account.role || "unknown").toLowerCase()}`}
-                            >
-                              {account.role || "Tidak diketahui"}
-                            </span>
-                          </td>
-                          <td data-label="Terdaftar">
-                            {account.created_at
-                              ? new Date(account.created_at).toLocaleDateString(
-                                  "id-ID",
-                                  {
-                                    day: "2-digit",
-                                    month: "short",
-                                    year: "numeric",
-                                  },
-                                )
-                              : "—"}
-                          </td>
-                        </tr>
-                      ))}
                     </tbody>
                   </table>
                 </div>
@@ -2238,7 +2319,7 @@ export default function AdminPage() {
         )}
 
         {/* TAB PENGATURAN */}
-        {activeSection === "settings" && (
+        {activeSection === "logistics" && (
           <div className="settings-content">
             {settingsError && (
               <div className="services-feedback error" role="alert">
@@ -2254,7 +2335,7 @@ export default function AdminPage() {
               <div className="admin-panel-heading">
                 <div>
                   <span className="admin-section-eyebrow">
-                    OPERATIONAL SETTINGS
+                    LOGISTICS PRICING
                   </span>
                   <h2>Biaya logistik per pesanan</h2>
                   <p>
@@ -2303,6 +2384,149 @@ export default function AdminPage() {
                       : "Simpan tarif"}
                 </button>
               </form>
+            </section>
+          </div>
+        )}
+
+        {/* TAB PENGATURAN PROFIL ADMIN */}
+        {activeSection === "settings" && (
+          <div className="settings-content">
+            {profileError && (
+              <div className="services-feedback error" role="alert">
+                {profileError}
+              </div>
+            )}
+            {profileMessage && (
+              <div className="services-feedback success" role="status">
+                {profileMessage}
+              </div>
+            )}
+            <section className="admin-panel settings-panel">
+              <div className="admin-panel-heading">
+                <div>
+                  <span className="admin-section-eyebrow">ADMIN PROFILE</span>
+                  <h2>Profil dan keamanan akun</h2>
+                  <p>
+                    Perbarui nama, email, nomor telepon, atau password akun
+                    Admin yang sedang login.
+                  </p>
+                </div>
+              </div>
+              {profileLoading ? (
+                <div className="accounts-empty">Memuat profil Admin…</div>
+              ) : (
+                <form
+                  onSubmit={saveAdminProfile}
+                  className="settings-form admin-profile-form"
+                >
+                  <div className="admin-avatar-editor">
+                    <div className="admin-avatar-preview">
+                      {profileAvatarUrl ? (
+                        <img
+                          src={profileAvatarUrl}
+                          alt="Pratinjau foto profil Admin"
+                        />
+                      ) : (
+                        <span>
+                          {profileName.trim().charAt(0).toUpperCase() || "A"}
+                        </span>
+                      )}
+                    </div>
+                    <label className="admin-avatar-upload">
+                      {avatarUploading
+                        ? "Mengunggah foto…"
+                        : "Unggah foto profil"}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={profileSaving || avatarUploading}
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          if (file) void uploadAdminAvatar(file);
+                          event.currentTarget.value = "";
+                        }}
+                      />
+                    </label>
+                    <small>
+                      Format gambar, maksimal 5 MB. Foto disimpan di Supabase
+                      Storage.
+                    </small>
+                  </div>
+                  <label>
+                    Nama Admin
+                    <input
+                      type="text"
+                      autoComplete="name"
+                      required
+                      value={profileName}
+                      onChange={(event) => setProfileName(event.target.value)}
+                      disabled={profileSaving}
+                      placeholder="Nama Admin"
+                    />
+                  </label>
+                  <label>
+                    Email Admin
+                    <input
+                      type="email"
+                      autoComplete="email"
+                      required
+                      value={profileEmail}
+                      onChange={(event) => setProfileEmail(event.target.value)}
+                      disabled={profileSaving}
+                      placeholder="admin@email.com"
+                    />
+                  </label>
+                  <label>
+                    Nomor telepon
+                    <input
+                      type="tel"
+                      autoComplete="tel"
+                      value={profilePhone}
+                      onChange={(event) => setProfilePhone(event.target.value)}
+                      disabled={profileSaving}
+                      placeholder="08xxxxxxxxxx"
+                    />
+                  </label>
+                  <label>
+                    Password baru{" "}
+                    <span>(kosongkan jika tidak ingin mengubah)</span>
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      value={profilePassword}
+                      onChange={(event) =>
+                        setProfilePassword(event.target.value)
+                      }
+                      disabled={profileSaving}
+                      placeholder="Minimal 8 karakter"
+                    />
+                  </label>
+                  <label>
+                    Konfirmasi password baru
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      value={profilePasswordConfirm}
+                      onChange={(event) =>
+                        setProfilePasswordConfirm(event.target.value)
+                      }
+                      disabled={profileSaving}
+                      placeholder="Ulangi password baru"
+                    />
+                  </label>
+                  <p>
+                    Perubahan email atau password diproses melalui Supabase
+                    Auth. Supabase mungkin meminta konfirmasi email.
+                  </p>
+                  <button type="submit" disabled={profileSaving}>
+                    {profileSaving
+                      ? "Menyimpan profil…"
+                      : "Simpan perubahan profil"}
+                  </button>
+                </form>
+              )}
             </section>
           </div>
         )}
@@ -2527,12 +2751,12 @@ export default function AdminPage() {
                     <strong>{accountLoading ? "…" : accountRows.length}</strong>
                   </div>
                   <div>
-                    <span>Staff</span>
-                    <strong>{accountLoading ? "…" : staffAccountCount}</strong>
+                    <span>Pengguna terdaftar</span>
+                    <strong>{accountLoading ? "…" : userAccountCount}</strong>
                   </div>
                   <div>
-                    <span>Admin</span>
-                    <strong>{accountLoading ? "…" : adminAccountCount}</strong>
+                    <span>Staff</span>
+                    <strong>{accountLoading ? "…" : staffAccountCount}</strong>
                   </div>
                   <div>
                     <span>Ulasan pelanggan</span>
@@ -4036,6 +4260,29 @@ export default function AdminPage() {
           color: #167d70;
           font-size: 13px;
         }
+        .staff-list-actions {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          flex-wrap: wrap;
+        }
+        .staff-list-actions > strong {
+          color: #167d70;
+          font-size: 13px;
+        }
+        .admin-profile-form {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .admin-profile-form label span {
+          color: #89949d;
+          font-size: 11px;
+          font-weight: 400;
+        }
+        @media (max-width: 700px) {
+          .admin-profile-form {
+            grid-template-columns: 1fr;
+          }
+        }
         @media (max-width: 700px) {
           .staff-create-content {
             padding: 18px 14px 28px;
@@ -4260,6 +4507,67 @@ export default function AdminPage() {
             margin-top: 22px !important;
             padding-bottom: 12px !important;
           }
+        }
+
+        .admin-avatar-editor {
+          grid-column: 1 / -1;
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 14px;
+          padding: 14px;
+          border: 1px solid var(--vanta-border, #e4e9ee);
+          border-radius: 12px;
+          background: var(--vanta-surface, #fff);
+        }
+        .admin-avatar-preview,
+        .admin-sidebar-avatar {
+          overflow: hidden;
+          display: grid;
+          place-items: center;
+          border-radius: 50%;
+          background: #eaf2f9;
+          color: #3976a8;
+          font-weight: 800;
+        }
+        .admin-avatar-preview {
+          width: 76px;
+          height: 76px;
+          flex: 0 0 76px;
+          font-size: 27px;
+        }
+        .admin-avatar-preview img,
+        .admin-sidebar-avatar img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+        }
+        .admin-avatar-upload {
+          display: inline-flex !important;
+          width: fit-content;
+          min-height: 38px;
+          padding: 0 13px;
+          align-items: center;
+          justify-content: center;
+          border-radius: 8px;
+          background: var(--vanta-blue, #3976a8);
+          color: #fff !important;
+          font-size: 11px !important;
+          font-weight: 750 !important;
+          cursor: pointer;
+        }
+        .admin-avatar-upload input {
+          display: none;
+        }
+        .admin-avatar-editor > small {
+          flex-basis: 100%;
+          color: var(--vanta-muted, #687783);
+          font-size: 10px;
+        }
+        .admin-page .admin-sidebar-avatar {
+          width: 38px;
+          height: 38px;
+          flex: 0 0 38px;
         }
       `}</style>
     </main>
