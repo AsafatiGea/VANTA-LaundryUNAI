@@ -155,6 +155,13 @@ export default function Staff() {
   const [showForm, setShowForm] = useState(true);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(true);
+
+  // Pada layar kecil, sidebar tertutup saat halaman Staff pertama kali dibuka.
+  useEffect(() => {
+    if (window.matchMedia("(max-width: 800px)").matches) {
+      setMobileMenuOpen(false);
+    }
+  }, []);
   const [activeSection, setActiveSection] = useState<
     | "dashboard"
     | "pesanan"
@@ -1236,7 +1243,10 @@ export default function Staff() {
           <button
             type="button"
             className={`sidebar-link${activeSection === "dashboard" ? " active" : ""}`}
-            onClick={() => setActiveSection("dashboard")}
+            onClick={() => {
+              setActiveSection("dashboard");
+              setMobileMenuOpen(false);
+            }}
           >
             ▦ Dashboard
           </button>
@@ -1248,7 +1258,10 @@ export default function Staff() {
           <button
             type="button"
             className={`sidebar-link${activeSection === "pesanan" ? " active" : ""}`}
-            onClick={() => setActiveSection("pesanan")}
+            onClick={() => {
+              setActiveSection("pesanan");
+              setMobileMenuOpen(false);
+            }}
           >
             ▤ Daftar pesanan
           </button>
@@ -1256,7 +1269,10 @@ export default function Staff() {
           <button
             type="button"
             className={`sidebar-link${activeSection === "buat-pesanan" ? " active" : ""}`}
-            onClick={() => setActiveSection("buat-pesanan")}
+            onClick={() => {
+              setActiveSection("buat-pesanan");
+              setMobileMenuOpen(false);
+            }}
           >
             ＋ Buat pesanan
           </button>
@@ -1264,7 +1280,10 @@ export default function Staff() {
           <button
             type="button"
             className={`sidebar-link${activeSection === "verifikasi-pembayaran" ? " active" : ""}`}
-            onClick={() => setActiveSection("verifikasi-pembayaran")}
+            onClick={() => {
+              setActiveSection("verifikasi-pembayaran");
+              setMobileMenuOpen(false);
+            }}
           >
             ◈ Verifikasi Pembayaran
             {pendingProofCount > 0 && (
@@ -1279,7 +1298,10 @@ export default function Staff() {
           <button
             type="button"
             className={`sidebar-link${activeSection === "permintaan-user" ? " active" : ""}`}
-            onClick={() => setActiveSection("permintaan-user")}
+            onClick={() => {
+              setActiveSection("permintaan-user");
+              setMobileMenuOpen(false);
+            }}
           >
             Permintaan User <UnreadBadge kind="requests" />
           </button>
@@ -1287,7 +1309,10 @@ export default function Staff() {
           <button
             type="button"
             className={`sidebar-link${activeSection === "live-chat" ? " active" : ""}`}
-            onClick={() => setActiveSection("live-chat")}
+            onClick={() => {
+              setActiveSection("live-chat");
+              setMobileMenuOpen(false);
+            }}
           >
             ◉ Live Chat
           </button>
@@ -1295,7 +1320,10 @@ export default function Staff() {
           <button
             type="button"
             className={`sidebar-link${activeSection === "pelanggan" ? " active" : ""}`}
-            onClick={() => setActiveSection("pelanggan")}
+            onClick={() => {
+              setActiveSection("pelanggan");
+              setMobileMenuOpen(false);
+            }}
           >
             ♙ Data pelanggan
           </button>
@@ -1307,7 +1335,10 @@ export default function Staff() {
           <button
             type="button"
             className={`sidebar-link${activeSection === "pengaturan-akun" ? " active" : ""}`}
-            onClick={() => setActiveSection("pengaturan-akun")}
+            onClick={() => {
+              setActiveSection("pengaturan-akun");
+              setMobileMenuOpen(false);
+            }}
           >
             ⚙ Pengaturan Akun
           </button>
@@ -1345,8 +1376,24 @@ export default function Staff() {
         </div>
       </aside>
 
+      {mobileMenuOpen && (
+        <button
+          type="button"
+          className="vanta-drawer-backdrop is-open"
+          aria-label="Tutup menu navigasi"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
       <div className="staff-main">
         <header className="staff-topbar">
+          <Link
+            className="staff-mobile-brand"
+            href="/staff"
+            aria-label="VANTA Staff"
+          >
+            <span>V</span>
+          </Link>
           <div className="staff-topbar-heading">
             <span className="section-eyebrow">LAUNDRYUNAI / OPERASIONAL</span>
             <h1>

@@ -102,6 +102,7 @@ export default function AdminPage() {
   const [darkMode, setDarkMode] = useState(false);
   const [themeReady, setThemeReady] = useState(false);
   const [activeSection, setActiveSection] = useState<Section>("dashboard");
+  const [signingOut, setSigningOut] = useState(false);
 
   // Layanan
   const [rows, setRows] = useState<Service[]>([]);
@@ -195,6 +196,24 @@ export default function AdminPage() {
 
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
+
+  async function handleAdminSignOut() {
+    if (!supabase || signingOut) return;
+
+    setSigningOut(true);
+    try {
+      const { error: signOutError } = await supabase.auth.signOut();
+      if (signOutError) throw signOutError;
+      window.location.replace("/login");
+    } catch (signOutError) {
+      window.alert(
+        signOutError instanceof Error
+          ? `Gagal keluar dari akun: ${signOutError.message}`
+          : "Gagal keluar dari akun. Silakan coba kembali.",
+      );
+      setSigningOut(false);
+    }
+  }
 
   const navigateSection = (section: Section) => {
     const sectionPaths: Record<Section, string> = {
@@ -1212,8 +1231,28 @@ export default function AdminPage() {
           <Link href="/staff" className="admin-sidebar-staff-link">
             Buka Dashboard Staff →
           </Link>
+
+          <button
+            type="button"
+            className="admin-sidebar-logout"
+            onClick={() => void handleAdminSignOut()}
+            disabled={signingOut}
+          >
+            <span aria-hidden="true">↪</span>
+            {signingOut ? "Keluar..." : "Keluar dari akun"}
+          </button>
         </div>
       </aside>
+
+      {/* OVERLAY: klik area di luar sidebar untuk menutup menu pada mobile */}
+      {sidebarOpen && (
+        <button
+          type="button"
+          className="admin-sidebar-backdrop"
+          aria-label="Tutup menu"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
 
       {/* KONTEN UTAMA ADMIN */}
       <section className="admin-main" aria-label="Dashboard Admin">
@@ -3697,14 +3736,6 @@ export default function AdminPage() {
             margin: 0 -16px 20px;
             padding: 14px 16px;
           }
-
-          .admin-page:not(.sidebar-closed)::after {
-            content: "";
-            position: fixed;
-            inset: 0;
-            z-index: 20;
-            background: rgba(24, 39, 50, 0.28);
-          }
         }
 
         @media (max-width: 520px) {
@@ -4076,6 +4107,162 @@ export default function AdminPage() {
           }
           .settings-form {
             grid-template-columns: 1fr;
+          }
+        }
+
+        /* ADMIN MOBILE HEADER: hanya tombol tema dan hamburger */
+        @media (max-width: 800px) {
+          .admin-page > .admin-main > .admin-topbar {
+            min-height: 66px !important;
+            height: 66px !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: flex-end !important;
+            gap: 10px !important;
+          }
+
+          .admin-page > .admin-main > .admin-topbar .admin-topbar-copy,
+          .admin-page > .admin-main > .admin-topbar .admin-data-indicator {
+            display: none !important;
+          }
+
+          .admin-page > .admin-main > .admin-topbar .admin-topbar-actions {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: flex-end !important;
+            gap: 9px !important;
+            width: auto !important;
+            margin-left: auto !important;
+          }
+
+          .admin-page > .admin-main > .admin-topbar .admin-desktop-theme-toggle,
+          .admin-page > .admin-main > .admin-topbar .admin-menu-toggle {
+            display: inline-flex !important;
+            flex: 0 0 42px !important;
+            width: 42px !important;
+            height: 42px !important;
+            min-width: 42px !important;
+            align-items: center !important;
+            justify-content: center !important;
+          }
+        }
+
+        .admin-page .admin-sidebar-logout {
+          display: flex;
+          width: 100%;
+          min-height: 42px;
+          align-items: center;
+          justify-content: flex-start;
+          gap: 10px;
+          margin-top: 12px;
+          padding: 0 12px;
+          border: 1px solid var(--vanta-border, #e4e9ee);
+          border-radius: 10px;
+          background: var(--vanta-surface, #fff);
+          color: var(--vanta-text, #26323b);
+          font: inherit;
+          font-size: 12px;
+          font-weight: 700;
+          text-align: left;
+          cursor: pointer;
+        }
+
+        .admin-page .admin-sidebar-logout:hover {
+          border-color: #e8caca;
+          background: #fff5f5;
+          color: #b42318;
+        }
+
+        .admin-page .admin-sidebar-logout:disabled {
+          opacity: 0.6;
+          cursor: wait;
+        }
+
+        :root[data-theme="dark"] .admin-page .admin-sidebar-logout {
+          background: #202a34;
+          border-color: #303b46;
+          color: #e7edf2;
+        }
+
+        @media (max-width: 800px) {
+          .admin-page > .admin-sidebar {
+            z-index: 1202 !important;
+          }
+        }
+
+        /* ADMIN MOBILE BACKDROP: area luar sidebar dapat diklik untuk menutup menu */
+        .admin-sidebar-backdrop {
+          display: none;
+        }
+
+        @media (max-width: 800px) {
+          .admin-sidebar-backdrop {
+            display: block;
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            padding: 0;
+            border: 0;
+            background: rgba(24, 39, 50, 0.35);
+            z-index: 1201;
+            cursor: pointer;
+          }
+
+          .admin-page > .admin-sidebar {
+            z-index: 1202 !important;
+          }
+        }
+
+        /* ADMIN SIDEBAR: seluruh isi, termasuk profil dan tombol keluar, ikut di-scroll */
+        .admin-page > .admin-sidebar {
+          display: flex !important;
+          flex-direction: column !important;
+          align-items: stretch !important;
+          height: 100vh !important;
+          height: 100dvh !important;
+          max-height: 100vh !important;
+          max-height: 100dvh !important;
+          min-height: 0 !important;
+          overflow-x: hidden !important;
+          overflow-y: auto !important;
+          overscroll-behavior: contain;
+          -webkit-overflow-scrolling: touch;
+          scrollbar-width: thin;
+          scrollbar-color: #aeb9c1 transparent;
+          box-sizing: border-box;
+        }
+
+        .admin-page > .admin-sidebar > * {
+          flex: 0 0 auto !important;
+          min-height: max-content;
+        }
+
+        .admin-page > .admin-sidebar > .admin-sidebar-bottom {
+          position: static !important;
+          inset: auto !important;
+          bottom: auto !important;
+          margin-top: 22px !important;
+          padding-bottom: max(18px, env(safe-area-inset-bottom)) !important;
+          flex: 0 0 auto !important;
+          width: 100%;
+          box-sizing: border-box;
+        }
+
+        @media (max-width: 800px) {
+          .admin-page > .admin-sidebar {
+            top: 0 !important;
+            bottom: 0 !important;
+            height: 100dvh !important;
+            max-height: 100dvh !important;
+            min-height: 0 !important;
+            padding-top: max(18px, env(safe-area-inset-top)) !important;
+            padding-bottom: max(12px, env(safe-area-inset-bottom)) !important;
+          }
+
+          .admin-page > .admin-sidebar > .admin-sidebar-bottom {
+            margin-top: 22px !important;
+            padding-bottom: 12px !important;
           }
         }
       `}</style>
