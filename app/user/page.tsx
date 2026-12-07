@@ -773,7 +773,12 @@ export default function AccountPage() {
         className={`account-layout${mobileMenuOpen ? " menu-open" : " menu-closed"}`}
       >
         {mobileMenuOpen && (
-          <div className="vanta-drawer-backdrop is-open" aria-hidden="true" />
+          <button
+            type="button"
+            className="vanta-drawer-backdrop is-open"
+            aria-label="Tutup menu navigasi"
+            onClick={() => setMobileMenuOpen(false)}
+          />
         )}
         <aside
           id="vanta-user-sidebar"
@@ -794,6 +799,9 @@ export default function AccountPage() {
                 className={activeTab === "overview" ? "active" : ""}
                 onClick={() => {
                   setActiveTab("overview");
+                  if (window.matchMedia("(max-width: 760px)").matches) {
+                    setMobileMenuOpen(false);
+                  }
                 }}
               >
                 <span>▦</span> Dashboard
@@ -807,6 +815,9 @@ export default function AccountPage() {
                 className={activeTab === "orders" ? "active" : ""}
                 onClick={() => {
                   setActiveTab("orders");
+                  if (window.matchMedia("(max-width: 760px)").matches) {
+                    setMobileMenuOpen(false);
+                  }
                 }}
               >
                 <span>▤</span> Daftar Pesanan
@@ -816,6 +827,9 @@ export default function AccountPage() {
                 className={activeTab === "create-order" ? "active" : ""}
                 onClick={() => {
                   setActiveTab("create-order");
+                  if (window.matchMedia("(max-width: 760px)").matches) {
+                    setMobileMenuOpen(false);
+                  }
                 }}
               >
                 <span>＋</span> Buat Pesanan
@@ -825,6 +839,9 @@ export default function AccountPage() {
                 className={activeTab === "track-ticket" ? "active" : ""}
                 onClick={() => {
                   setActiveTab("track-ticket");
+                  if (window.matchMedia("(max-width: 760px)").matches) {
+                    setMobileMenuOpen(false);
+                  }
                 }}
               >
                 <span>⌕</span> Lacak Tiket
@@ -838,6 +855,9 @@ export default function AccountPage() {
                 className={activeTab === "notifications" ? "active" : ""}
                 onClick={() => {
                   setActiveTab("notifications");
+                  if (window.matchMedia("(max-width: 760px)").matches) {
+                    setMobileMenuOpen(false);
+                  }
                 }}
               >
                 <span>♧</span> Notifikasi <UnreadBadge kind="notifications" />
@@ -847,6 +867,9 @@ export default function AccountPage() {
                 className={activeTab === "live-chat" ? "active" : ""}
                 onClick={() => {
                   setActiveTab("live-chat");
+                  if (window.matchMedia("(max-width: 760px)").matches) {
+                    setMobileMenuOpen(false);
+                  }
                 }}
               >
                 <span>✉</span> Live Chat <UnreadBadge kind="chat" />
@@ -860,6 +883,9 @@ export default function AccountPage() {
                 className={activeTab === "settings" ? "active" : ""}
                 onClick={() => {
                   setActiveTab("settings");
+                  if (window.matchMedia("(max-width: 760px)").matches) {
+                    setMobileMenuOpen(false);
+                  }
                 }}
               >
                 <span>⚙</span> Pengaturan Akun
