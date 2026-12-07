@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { supabase } from "@/lib/supabase";
@@ -123,6 +123,7 @@ function toLocalTimeInput(value: string | null) {
 
 export default function Staff() {
   const pathname = usePathname();
+  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
@@ -175,10 +176,37 @@ export default function Staff() {
     | "verifikasi-pembayaran"
   >(pathname === "/staff/chat" ? "live-chat" : "dashboard");
 
-  // URL /staff/chat menampilkan Live Chat di dalam shell Dashboard Staff.
+  // Sinkronkan halaman Live Chat dengan URL.
+  // Bagian internal Staff lainnya tetap berada di route /staff.
   useEffect(() => {
-    setActiveSection(pathname === "/staff/chat" ? "live-chat" : "dashboard");
+    if (pathname === "/staff/chat") {
+      setActiveSection("live-chat");
+    } else if (pathname === "/staff") {
+      setActiveSection((current) =>
+        current === "live-chat" ? "dashboard" : current,
+      );
+    }
   }, [pathname]);
+
+  // Saat berpindah dari Live Chat ke menu Staff lain, kembalikan URL ke /staff.
+  // Jika sudah berada di /staff, cukup ganti konten tanpa reload halaman.
+  function navigateToSection(
+    section:
+      | "dashboard"
+      | "pesanan"
+      | "permintaan-user"
+      | "pengaturan-akun"
+      | "buat-pesanan"
+      | "pelanggan"
+      | "verifikasi-pembayaran",
+  ) {
+    setActiveSection(section);
+    setMobileMenuOpen(false);
+
+    if (pathname === "/staff/chat") {
+      router.push("/staff");
+    }
+  }
   const [darkMode, setDarkMode] = useState(false);
 
   useEffect(() => {
@@ -1300,10 +1328,7 @@ export default function Staff() {
           <button
             type="button"
             className={`sidebar-link${activeSection === "dashboard" ? " active" : ""}`}
-            onClick={() => {
-              setActiveSection("dashboard");
-              setMobileMenuOpen(false);
-            }}
+            onClick={() => navigateToSection("dashboard")}
           >
             ▦ Dashboard
           </button>
@@ -1315,10 +1340,7 @@ export default function Staff() {
           <button
             type="button"
             className={`sidebar-link${activeSection === "pesanan" ? " active" : ""}`}
-            onClick={() => {
-              setActiveSection("pesanan");
-              setMobileMenuOpen(false);
-            }}
+            onClick={() => navigateToSection("pesanan")}
           >
             ▤ Daftar pesanan
           </button>
@@ -1326,10 +1348,7 @@ export default function Staff() {
           <button
             type="button"
             className={`sidebar-link${activeSection === "buat-pesanan" ? " active" : ""}`}
-            onClick={() => {
-              setActiveSection("buat-pesanan");
-              setMobileMenuOpen(false);
-            }}
+            onClick={() => navigateToSection("buat-pesanan")}
           >
             ＋ Buat pesanan
           </button>
@@ -1337,10 +1356,7 @@ export default function Staff() {
           <button
             type="button"
             className={`sidebar-link${activeSection === "verifikasi-pembayaran" ? " active" : ""}`}
-            onClick={() => {
-              setActiveSection("verifikasi-pembayaran");
-              setMobileMenuOpen(false);
-            }}
+            onClick={() => navigateToSection("verifikasi-pembayaran")}
           >
             ◈ Verifikasi Pembayaran
             {pendingProofCount > 0 && (
@@ -1355,10 +1371,7 @@ export default function Staff() {
           <button
             type="button"
             className={`sidebar-link${activeSection === "permintaan-user" ? " active" : ""}`}
-            onClick={() => {
-              setActiveSection("permintaan-user");
-              setMobileMenuOpen(false);
-            }}
+            onClick={() => navigateToSection("permintaan-user")}
           >
             Permintaan User <UnreadBadge kind="requests" />
           </button>
@@ -1367,6 +1380,7 @@ export default function Staff() {
             href="/staff/chat"
             className={`sidebar-link${activeSection === "live-chat" ? " active" : ""}`}
             onClick={() => {
+              setActiveSection("live-chat");
               if (window.matchMedia("(max-width: 800px)").matches) {
                 setMobileMenuOpen(false);
               }
@@ -1378,10 +1392,7 @@ export default function Staff() {
           <button
             type="button"
             className={`sidebar-link${activeSection === "pelanggan" ? " active" : ""}`}
-            onClick={() => {
-              setActiveSection("pelanggan");
-              setMobileMenuOpen(false);
-            }}
+            onClick={() => navigateToSection("pelanggan")}
           >
             ♙ Data pelanggan
           </button>
@@ -1393,10 +1404,7 @@ export default function Staff() {
           <button
             type="button"
             className={`sidebar-link${activeSection === "pengaturan-akun" ? " active" : ""}`}
-            onClick={() => {
-              setActiveSection("pengaturan-akun");
-              setMobileMenuOpen(false);
-            }}
+            onClick={() => navigateToSection("pengaturan-akun")}
           >
             ⚙ Pengaturan Akun
           </button>
@@ -1544,7 +1552,7 @@ export default function Staff() {
                   className="primary"
                   type="button"
                   onClick={() => {
-                    setActiveSection("buat-pesanan");
+                    navigateToSection("buat-pesanan");
                     setShowForm(true);
                     window.scrollTo({ top: 0, behavior: "smooth" });
                   }}
