@@ -14300,3 +14300,854 @@ body:has(.account-page) {
     flex-direction: column;
   }
 }
+
+
+
+/* =========================================================
+   VANTA HOMEPAGE — RESPONSIVE FINISH
+   Overrides only the homepage; existing app logic is unchanged.
+   ========================================================= */
+.page {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+}
+.page img,
+.page svg,
+.page video {
+  max-width: 100%;
+}
+.page .headerInner,
+.page .heroInner,
+.page .trackingCard,
+.page .sectionHeading,
+.page .accountBanner,
+.page .footer,
+.page .copyright {
+  min-width: 0;
+}
+.page .heroCopy,
+.page .heroVisual,
+.page .trackingContent,
+.page .qrAlternative,
+.page .bannerText {
+  min-width: 0;
+}
+.page .heroVisual {
+  overflow: hidden;
+}
+.page .floatingCard {
+  max-width: min(290px, calc(100% - 24px));
+}
+.page .floatingCard strong,
+.page .bannerText p,
+.page .heroDescription {
+  overflow-wrap: anywhere;
+}
+.page .inputRow input {
+  min-width: 0;
+}
+.page a,
+.page button {
+  -webkit-tap-highlight-color: transparent;
+}
+.page a:focus-visible,
+.page button:focus-visible,
+.page input:focus-visible {
+  outline: 3px solid rgba(198, 161, 91, 0.42);
+  outline-offset: 3px;
+}
+.page .featureGrid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.page .trackingCard {
+  grid-template-columns: 52px minmax(0, 1fr) minmax(170px, 220px);
+}
+.page .footerLinks {
+  flex-wrap: wrap;
+}
+.page .copyright span {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 900px) {
+  .page .heroInner {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+    gap: 28px;
+  }
+  .page .heroVisual {
+    min-height: 340px;
+    padding: 22px;
+  }
+  .page .floatingCard {
+    right: 10px;
+    bottom: 28px;
+  }
+  .page .trackingCard {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+  .page .qrAlternative {
+    grid-column: 2;
+    padding: 18px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--vanta-line);
+  }
+  .page .processSection {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    gap: 28px;
+  }
+}
+
+@media (max-width: 680px) {
+  .page .headerInner {
+    width: calc(100% - 28px);
+    min-height: 0;
+    padding: 12px 0 10px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px 12px;
+  }
+  .page .brand {
+    min-width: 0;
+  }
+  .page .headerActions {
+    gap: 10px;
+  }
+  .page .desktopNav {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: flex;
+    width: 100%;
+    gap: 0;
+    justify-content: space-between;
+    overflow-x: auto;
+    padding: 8px 0 3px;
+    border-top: 1px solid #f0f0f0;
+    scrollbar-width: none;
+  }
+  .page .desktopNav::-webkit-scrollbar {
+    display: none;
+  }
+  .page .desktopNav a {
+    flex: 0 0 auto;
+    padding: 5px 9px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .page .hero {
+    padding: 42px 16px 20px;
+  }
+  .page .heroInner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 30px;
+  }
+  .page .heroCopy {
+    max-width: 100%;
+  }
+  .page .hero h1 {
+    margin-top: 19px;
+    font-size: clamp(38px, 10vw, 56px);
+    line-height: 1.08;
+  }
+  .page .eyebrow {
+    max-width: 100%;
+    font-size: 9px;
+    line-height: 1.6;
+    letter-spacing: 0.1em;
+  }
+  .page .heroDescription {
+    font-size: 13px;
+    line-height: 1.75;
+  }
+  .page .heroActions {
+    gap: 10px;
+    margin-top: 22px;
+  }
+  .page .goldButton,
+  .page .outlineButton {
+    min-height: 43px;
+    padding: 0 14px;
+    font-size: 11px;
+  }
+  .page .heroTrust {
+    align-items: flex-start;
+    font-size: 10px;
+    line-height: 1.5;
+  }
+  .page .heroVisual {
+    width: 100%;
+    min-height: 315px;
+    padding: 20px 16px;
+  }
+  .page .visualTopline {
+    font-size: 8px;
+  }
+  .page .visualSymbol {
+    width: 160px;
+    height: 160px;
+    margin: 27px auto 17px;
+  }
+  .page .symbolV {
+    font-size: 82px;
+  }
+  .page .symbolSpark {
+    right: 5px;
+  }
+  .page .visualCaption strong {
+    font-size: 15px;
+  }
+  .page .floatingCard {
+    right: 8px;
+    bottom: 22px;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+  .page .floatingCard strong {
+    font-size: 9px;
+  }
+  .page .heroFooter {
+    margin-top: 30px;
+    flex-wrap: wrap;
+    font-size: 7px;
+    line-height: 1.6;
+  }
+  .page .trackingSection,
+  .page .servicesSection,
+  .page .processSection {
+    width: calc(100% - 32px);
+    padding: 54px 0;
+  }
+  .page .sectionIntro h2,
+  .page .sectionHeading h2,
+  .page .processIntro h2 {
+    font-size: clamp(26px, 7vw, 34px);
+  }
+  .page .trackingCard {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 15px;
+    padding: 19px;
+  }
+  .page .trackingIcon {
+    display: none;
+  }
+  .page .qrAlternative {
+    grid-column: auto;
+  }
+  .page .inputRow {
+    flex-direction: column;
+  }
+  .page .inputRow input,
+  .page .inputRow button {
+    width: 100%;
+    min-height: 46px;
+  }
+  .page .sectionHeading {
+    display: block;
+  }
+  .page .sectionHeading > p {
+    margin-top: 13px;
+  }
+  .page .featureGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .page .featureCard {
+    min-height: 0;
+    padding: 21px;
+  }
+  .page .featureIcon {
+    margin-bottom: 17px;
+  }
+  .page .processSection {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+    padding-bottom: 58px;
+  }
+  .page .processStep {
+    align-items: flex-start;
+    padding: 14px;
+    gap: 14px;
+  }
+  .page .processStep p {
+    line-height: 1.6;
+  }
+  .page .accountBanner {
+    width: calc(100% - 32px);
+    margin-bottom: 48px;
+    padding: 24px 20px;
+    align-items: stretch;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .page .bannerText h2 {
+    font-size: clamp(23px, 6vw, 28px);
+  }
+  .page .bannerActions {
+    width: 100%;
+    justify-items: stretch;
+  }
+  .page .bannerActions .goldButton {
+    width: 100%;
+  }
+  .page .footer {
+    padding: 30px 18px 18px;
+  }
+  .page .footerLinks {
+    gap: 15px;
+    margin: 19px 0;
+  }
+  .page .copyright {
+    flex-direction: column;
+    gap: 8px;
+    line-height: 1.6;
+  }
+}
+
+@media (max-width: 380px) {
+  .page .headerInner {
+    width: calc(100% - 22px);
+  }
+  .page .brand {
+    gap: 7px;
+  }
+  .page .brandMark {
+    width: 33px;
+    height: 33px;
+    font-size: 19px;
+  }
+  .page .brandText strong {
+    font-size: 12px;
+  }
+  .page .brandText small {
+    font-size: 7px;
+  }
+  .page .headerActions {
+    gap: 7px;
+  }
+  .page .loginLink {
+    font-size: 10px;
+  }
+  .page .headerButton {
+    min-height: 35px;
+    padding: 0 9px;
+    font-size: 9px;
+  }
+  .page .desktopNav a {
+    padding-right: 7px;
+    padding-left: 7px;
+    font-size: 10px;
+  }
+  .page .hero {
+    padding-right: 13px;
+    padding-left: 13px;
+  }
+  .page .hero h1 {
+    font-size: 37px;
+  }
+  .page .heroVisual {
+    min-height: 295px;
+  }
+  .page .visualStatus {
+    display: none;
+  }
+  .page .floatingCard {
+    right: 5px;
+    bottom: 18px;
+    max-width: calc(100% - 10px);
+  }
+  .page .trackingSection,
+  .page .servicesSection,
+  .page .processSection {
+    width: calc(100% - 26px);
+  }
+  .page .trackingCard {
+    padding: 16px;
+  }
+  .page .accountBanner {
+    width: calc(100% - 26px);
+    padding: 21px 17px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page *,
+  .page *::before,
+  .page *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+/* VANTA LOGIN RESPONSIVE FIX
+   Tempelkan seluruh isi file ini di BAGIAN PALING BAWAH app/globals.css.
+   Khusus halaman login (/login); tidak mengubah logika autentikasi.
+*/
+
+.vanta-auth {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: clip;
+}
+
+.vanta-auth *,
+.vanta-auth *::before,
+.vanta-auth *::after {
+  box-sizing: border-box;
+}
+
+.vanta-auth .auth-topbar {
+  width: 100%;
+  min-width: 0;
+}
+
+.vanta-auth .auth-layout {
+  width: min(1120px, calc(100% - 48px));
+  max-width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 440px);
+  gap: clamp(28px, 5vw, 72px);
+}
+
+.vanta-auth .auth-intro,
+.vanta-auth .auth-card,
+.vanta-auth .auth-form,
+.vanta-auth .form-field,
+.vanta-auth .password-field {
+  min-width: 0;
+}
+
+.vanta-auth .auth-card {
+  width: 100%;
+  max-width: 440px;
+  justify-self: end;
+}
+
+.vanta-auth .auth-form input {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.vanta-auth .password-field {
+  width: 100%;
+}
+
+.vanta-auth .password-field input {
+  flex: 1 1 0;
+  width: 0;
+}
+
+.vanta-auth .password-field button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.vanta-auth .auth-small-note {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.vanta-auth .auth-feedback {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.vanta-auth .auth-submit {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .vanta-auth .auth-layout {
+    width: min(680px, calc(100% - 36px));
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    padding: 36px 0;
+  }
+
+  .vanta-auth .auth-intro {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .vanta-auth .auth-card {
+    width: 100%;
+    max-width: 560px;
+    justify-self: center;
+  }
+}
+
+@media (max-width: 650px) {
+  .vanta-auth .auth-topbar {
+    height: 58px;
+    padding: 0 14px;
+    gap: 10px;
+  }
+
+  .vanta-auth .auth-topbar .logo {
+    flex: 0 0 auto;
+    font-size: 21px;
+  }
+
+  .vanta-auth .auth-back-link {
+    min-width: 0;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .vanta-auth .auth-layout {
+    width: calc(100% - 28px);
+    max-width: 520px;
+    padding: 27px 0 30px;
+    gap: 22px;
+  }
+
+  .vanta-auth .auth-intro h1 {
+    max-width: 100%;
+    font-size: clamp(28px, 8vw, 34px);
+    line-height: 1.14;
+    letter-spacing: -1.2px;
+    overflow-wrap: break-word;
+  }
+
+  .vanta-auth .auth-intro > p {
+    max-width: 100%;
+    font-size: 12px;
+    line-height: 1.7;
+  }
+
+  .vanta-auth .auth-benefits {
+    gap: 10px;
+    margin: 18px 0 22px;
+  }
+
+  .vanta-auth .auth-benefits > div {
+    align-items: flex-start;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .vanta-auth .auth-decoration {
+    max-width: 100%;
+    padding-top: 15px;
+  }
+
+  .vanta-auth .auth-card {
+    width: 100%;
+    max-width: 100%;
+    padding: 22px 18px;
+    border-radius: 16px;
+  }
+
+  .vanta-auth .auth-card-heading {
+    margin-bottom: 21px;
+  }
+
+  .vanta-auth .auth-card-heading h2 {
+    font-size: 21px;
+    line-height: 1.25;
+  }
+
+  .vanta-auth .auth-label-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .vanta-auth .auth-footer {
+    width: calc(100% - 28px);
+    max-width: 520px;
+    margin-top: 0;
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 360px) {
+  .vanta-auth .auth-layout {
+    width: calc(100% - 22px);
+    gap: 18px;
+    padding-top: 22px;
+  }
+
+  .vanta-auth .auth-card {
+    padding: 19px 14px;
+  }
+
+  .vanta-auth .auth-topbar {
+    padding: 0 11px;
+  }
+
+  .vanta-auth .auth-back-link {
+    font-size: 10px;
+  }
+
+  .vanta-auth .password-field button {
+    padding: 0 9px;
+    font-size: 9px;
+  }
+}
+/* VANTA REGISTER — responsive fix
+   Tempelkan seluruh isi file ini di bagian PALING BAWAH app/globals.css.
+   Aturan dibuat khusus untuk halaman yang memakai .register-layout dan .register-card.
+*/
+
+.register-layout,
+.register-layout * {
+  box-sizing: border-box;
+}
+
+.register-layout {
+  width: min(1120px, calc(100% - 48px));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+  align-items: start;
+  gap: clamp(28px, 5vw, 72px);
+}
+
+.register-layout > *,
+.register-card,
+.register-card .auth-card-heading,
+.register-card .auth-form,
+.register-card .form-field,
+.register-card .password-field {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.register-card {
+  width: 100%;
+  max-width: 440px;
+  justify-self: end;
+  overflow-wrap: anywhere;
+}
+
+.register-card .auth-form {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.register-card .form-field {
+  width: 100%;
+}
+
+.register-card .form-field input,
+.register-card .password-field input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.register-card .password-field {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.register-card .password-field input {
+  flex: 1 1 0;
+}
+
+.register-card .password-field button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding-inline: clamp(8px, 2vw, 13px);
+}
+
+.register-card .auth-submit {
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+}
+
+.register-card .auth-privacy,
+.register-card .auth-register-prompt,
+.register-card [role="status"],
+.register-card [role="alert"] {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 900px) {
+  .register-layout {
+    width: min(680px, calc(100% - 36px));
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: stretch;
+    align-items: start;
+    gap: 26px;
+    padding-block: 34px;
+  }
+
+  .register-layout .auth-intro {
+    width: 100%;
+    max-width: none;
+  }
+
+  .register-layout .auth-intro h1 {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .register-card {
+    width: 100%;
+    max-width: 560px;
+    justify-self: center;
+  }
+}
+
+@media (max-width: 650px) {
+  .auth-shell:has(.register-layout) {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  .auth-shell:has(.register-layout) .auth-topbar {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 14px;
+    gap: 10px;
+  }
+
+  .register-layout {
+    width: calc(100% - 28px);
+    max-width: 560px;
+    margin-inline: auto;
+    padding: 26px 0 32px;
+    gap: 22px;
+  }
+
+  .register-layout .auth-intro h1 {
+    margin: 14px 0 10px;
+    font-size: clamp(27px, 8vw, 34px);
+    line-height: 1.12;
+    letter-spacing: -1.1px;
+  }
+
+  .register-layout .auth-intro h1 br {
+    display: none;
+  }
+
+  .register-layout .auth-intro > p {
+    font-size: 12px;
+    line-height: 1.75;
+  }
+
+  .register-layout .auth-benefits {
+    gap: 10px;
+    margin: 17px 0 20px;
+  }
+
+  .register-layout .auth-decoration {
+    padding-top: 14px;
+  }
+
+  .register-card {
+    width: 100%;
+    max-width: 100%;
+    justify-self: stretch;
+    padding: 22px 18px;
+    border-radius: 16px;
+  }
+
+  .register-card .auth-card-heading {
+    margin-bottom: 20px;
+  }
+
+  .register-card .auth-card-heading h2 {
+    font-size: 21px;
+    line-height: 1.25;
+  }
+
+  .register-card .auth-card-heading p {
+    font-size: 12px;
+  }
+
+  .register-card .auth-form {
+    gap: 15px;
+  }
+
+  .register-card .form-field {
+    gap: 7px;
+  }
+
+  .register-card .form-field label {
+    font-size: 11px;
+  }
+
+  .register-card .form-field small {
+    font-size: 10px;
+    line-height: 1.5;
+  }
+
+  .register-card .auth-form input {
+    min-height: 46px;
+    padding: 11px 12px;
+    font-size: 13px;
+  }
+
+  .register-card .password-field button {
+    font-size: 10px;
+  }
+
+  .register-card [role="status"] {
+    padding: 14px !important;
+    font-size: 12px;
+  }
+
+  .register-card [role="status"] ol {
+    padding-left: 18px !important;
+  }
+
+  .register-card .auth-register-prompt {
+    margin-top: 18px;
+    text-align: center;
+    line-height: 1.6;
+  }
+
+  .register-card .auth-footer,
+  .auth-shell:has(.register-layout) .auth-footer {
+    width: calc(100% - 28px);
+    max-width: 560px;
+    margin-inline: auto;
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 380px) {
+  .register-layout {
+    width: calc(100% - 20px);
+    gap: 18px;
+  }
+
+  .register-card {
+    padding: 19px 13px;
+    border-radius: 14px;
+  }
+
+  .register-card .auth-card-heading h2 {
+    font-size: 19px;
+  }
+
+  .register-card .auth-form input {
+    padding-inline: 10px;
+    font-size: 12px;
+  }
+
+  .register-card .password-field button {
+    padding-inline: 7px;
+    font-size: 9px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .register-layout *,
+  .register-layout *::before,
+  .register-layout *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
