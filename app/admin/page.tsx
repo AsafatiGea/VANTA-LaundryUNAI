@@ -1228,10 +1228,6 @@ export default function AdminPage() {
             </span>
           </div>
 
-          <Link href="/staff" className="admin-sidebar-staff-link">
-            Buka Dashboard Staff →
-          </Link>
-
           <button
             type="button"
             className="admin-sidebar-logout"
