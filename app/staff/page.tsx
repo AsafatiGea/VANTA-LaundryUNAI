@@ -1245,7 +1245,6 @@ export default function Staff() {
             className={`sidebar-link${activeSection === "dashboard" ? " active" : ""}`}
             onClick={() => {
               setActiveSection("dashboard");
-              setMobileMenuOpen(false);
             }}
           >
             ▦ Dashboard
@@ -1260,7 +1259,6 @@ export default function Staff() {
             className={`sidebar-link${activeSection === "pesanan" ? " active" : ""}`}
             onClick={() => {
               setActiveSection("pesanan");
-              setMobileMenuOpen(false);
             }}
           >
             ▤ Daftar pesanan
@@ -1271,7 +1269,6 @@ export default function Staff() {
             className={`sidebar-link${activeSection === "buat-pesanan" ? " active" : ""}`}
             onClick={() => {
               setActiveSection("buat-pesanan");
-              setMobileMenuOpen(false);
             }}
           >
             ＋ Buat pesanan
@@ -1282,7 +1279,6 @@ export default function Staff() {
             className={`sidebar-link${activeSection === "verifikasi-pembayaran" ? " active" : ""}`}
             onClick={() => {
               setActiveSection("verifikasi-pembayaran");
-              setMobileMenuOpen(false);
             }}
           >
             ◈ Verifikasi Pembayaran
@@ -1300,7 +1296,6 @@ export default function Staff() {
             className={`sidebar-link${activeSection === "permintaan-user" ? " active" : ""}`}
             onClick={() => {
               setActiveSection("permintaan-user");
-              setMobileMenuOpen(false);
             }}
           >
             Permintaan User <UnreadBadge kind="requests" />
@@ -1311,7 +1306,6 @@ export default function Staff() {
             className={`sidebar-link${activeSection === "live-chat" ? " active" : ""}`}
             onClick={() => {
               setActiveSection("live-chat");
-              setMobileMenuOpen(false);
             }}
           >
             ◉ Live Chat
@@ -1322,7 +1316,6 @@ export default function Staff() {
             className={`sidebar-link${activeSection === "pelanggan" ? " active" : ""}`}
             onClick={() => {
               setActiveSection("pelanggan");
-              setMobileMenuOpen(false);
             }}
           >
             ♙ Data pelanggan
@@ -1337,7 +1330,6 @@ export default function Staff() {
             className={`sidebar-link${activeSection === "pengaturan-akun" ? " active" : ""}`}
             onClick={() => {
               setActiveSection("pengaturan-akun");
-              setMobileMenuOpen(false);
             }}
           >
             ⚙ Pengaturan Akun
@@ -1375,15 +1367,6 @@ export default function Staff() {
           </button>
         </div>
       </aside>
-
-      {mobileMenuOpen && (
-        <button
-          type="button"
-          className="vanta-drawer-backdrop is-open"
-          aria-label="Tutup menu navigasi"
-          onClick={() => setMobileMenuOpen(false)}
-        />
-      )}
 
       <div className="staff-main">
         <header className="staff-topbar">

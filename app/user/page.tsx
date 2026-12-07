@@ -730,13 +730,7 @@ export default function AccountPage() {
         className={`account-layout${mobileMenuOpen ? " menu-open" : " menu-closed"}`}
       >
         {mobileMenuOpen && (
-          <button
-            type="button"
-            className="vanta-drawer-backdrop is-open"
-            onClick={() => setMobileMenuOpen(false)}
-            aria-label="Tutup menu navigasi"
-            tabIndex={0}
-          />
+          <div className="vanta-drawer-backdrop is-open" aria-hidden="true" />
         )}
         <aside
           id="vanta-user-sidebar"
@@ -757,7 +751,6 @@ export default function AccountPage() {
                 className={activeTab === "overview" ? "active" : ""}
                 onClick={() => {
                   setActiveTab("overview");
-                  setMobileMenuOpen(false);
                 }}
               >
                 <span>▦</span> Dashboard
@@ -771,7 +764,6 @@ export default function AccountPage() {
                 className={activeTab === "orders" ? "active" : ""}
                 onClick={() => {
                   setActiveTab("orders");
-                  setMobileMenuOpen(false);
                 }}
               >
                 <span>▤</span> Daftar Pesanan
@@ -781,7 +773,6 @@ export default function AccountPage() {
                 className={activeTab === "create-order" ? "active" : ""}
                 onClick={() => {
                   setActiveTab("create-order");
-                  setMobileMenuOpen(false);
                 }}
               >
                 <span>＋</span> Buat Pesanan
@@ -791,7 +782,6 @@ export default function AccountPage() {
                 className={activeTab === "track-ticket" ? "active" : ""}
                 onClick={() => {
                   setActiveTab("track-ticket");
-                  setMobileMenuOpen(false);
                 }}
               >
                 <span>⌕</span> Lacak Tiket
@@ -805,7 +795,6 @@ export default function AccountPage() {
                 className={activeTab === "notifications" ? "active" : ""}
                 onClick={() => {
                   setActiveTab("notifications");
-                  setMobileMenuOpen(false);
                 }}
               >
                 <span>♧</span> Notifikasi <UnreadBadge kind="notifications" />
@@ -815,7 +804,6 @@ export default function AccountPage() {
                 className={activeTab === "live-chat" ? "active" : ""}
                 onClick={() => {
                   setActiveTab("live-chat");
-                  setMobileMenuOpen(false);
                 }}
               >
                 <span>✉</span> Live Chat <UnreadBadge kind="chat" />
@@ -829,7 +817,6 @@ export default function AccountPage() {
                 className={activeTab === "settings" ? "active" : ""}
                 onClick={() => {
                   setActiveTab("settings");
-                  setMobileMenuOpen(false);
                 }}
               >
                 <span>⚙</span> Pengaturan Akun
