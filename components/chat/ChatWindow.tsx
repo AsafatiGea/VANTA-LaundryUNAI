@@ -19,7 +19,9 @@ type Props = {
 };
 
 export default function ChatWindow({ onClose }: Props) {
-  const [conversation, setConversation] = useState<ChatConversation | null>(null);
+  const [conversation, setConversation] = useState<ChatConversation | null>(
+    null,
+  );
   const [messages, setMessages] = useState<ChatMessageType[]>([]);
   const [currentUserId, setCurrentUserId] = useState("");
   const [message, setMessage] = useState("");
@@ -36,7 +38,8 @@ export default function ChatWindow({ onClose }: Props) {
 
   useEffect(() => {
     let active = true;
-    let channel: ReturnType<NonNullable<typeof supabase>["channel"]> | null = null;
+    let channel: ReturnType<NonNullable<typeof supabase>["channel"]> | null =
+      null;
 
     async function initialize() {
       try {
@@ -56,7 +59,10 @@ export default function ChatWindow({ onClose }: Props) {
         try {
           await markConversationAsRead(chat.id, user.id);
         } catch (readError) {
-          console.error("Status pesan dibaca belum dapat diperbarui:", readError);
+          console.error(
+            "Status pesan dibaca belum dapat diperbarui:",
+            readError,
+          );
         }
 
         channel = subscribeToConversation(chat.id, () => {
@@ -149,9 +155,7 @@ export default function ChatWindow({ onClose }: Props) {
         )}
       </div>
 
-      {error && conversation && (
-        <p className="vanta-chat-error">{error}</p>
-      )}
+      {error && conversation && <p className="vanta-chat-error">{error}</p>}
 
       <form className="vanta-chat-compose" onSubmit={handleSend}>
         <input

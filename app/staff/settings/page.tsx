@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   ChangeEvent,
   FormEvent,
@@ -47,6 +47,7 @@ const OUTPUT_SIZE = 1000;
 
 export default function AccountSettingsPage() {
   const router = useRouter();
+  const embedded = usePathname() === "/staff";
   const fileInput = useRef<HTMLInputElement>(null);
   const cropImageRef = useRef<HTMLImageElement>(null);
   const qrisInputRef = useRef<HTMLInputElement>(null);
@@ -892,39 +893,43 @@ export default function AccountSettingsPage() {
 
   return (
     <main className="account-page">
-      <header className="account-header">
-        <Link href="/staff" className="account-brand">
-          <span className="account-brand-icon">V</span>
-          <span>
-            <strong>VANTA</strong>
-            <small>LAUNDRYUNAI</small>
-          </span>
-        </Link>
+      {!embedded && (
+        <header className="account-header">
+          <Link href="/staff" className="account-brand">
+            <span className="account-brand-icon">V</span>
+            <span>
+              <strong>VANTA</strong>
+              <small>LAUNDRYUNAI</small>
+            </span>
+          </Link>
 
-        <nav className="account-nav">
-          <Link href="/staff" className="account-nav-link">
-            Dashboard
-          </Link>
-          <Link href="/staff" className="account-nav-link">
-            Scan Tiket
-          </Link>
-          <Link href="/staff" className="account-nav-link">
-            Notifikasi
-          </Link>
-          <Link href="/staff/settings" className="account-nav-link">
-            Pengaturan
-          </Link>
-        </nav>
-      </header>
+          <nav className="account-nav">
+            <Link href="/staff" className="account-nav-link">
+              Dashboard
+            </Link>
+            <Link href="/staff" className="account-nav-link">
+              Scan Tiket
+            </Link>
+            <Link href="/staff" className="account-nav-link">
+              Notifikasi
+            </Link>
+            <Link href="/staff/settings" className="account-nav-link">
+              Pengaturan
+            </Link>
+          </nav>
+        </header>
+      )}
 
       <div className="account-settings-layout">
         <div className="account-settings-heading">
           <span className="account-eyebrow">PENGATURAN STAFF</span>
           <h1>Pengaturan Akun</h1>
           <p>Kelola informasi pribadi dan keamanan akun VANTA Anda.</p>
-          <Link href="/staff" className="account-settings-back">
-            ← Kembali ke Dashboard
-          </Link>
+          {!embedded && (
+            <Link href="/staff" className="account-settings-back">
+              ← Kembali ke Dashboard
+            </Link>
+          )}
         </div>
 
         {message && (

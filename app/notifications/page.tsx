@@ -1,69 +1,31 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
-type ActivityLog = {
+type Notification = {
   id: string;
-  actor_id: string | null;
-  actor_name: string;
-  actor_role: string;
-  action: string;
-  entity_type: string;
-  entity_id: string | null;
+  user_id: string;
   ticket_id: string | null;
   ticket_code: string | null;
-  customer_user_id: string | null;
-  old_values: Record<string, unknown> | null;
-  new_values: Record<string, unknown> | null;
-  details: string | null;
+  title: string;
+  description: string | null;
+  category: string | null;
   created_at: string;
 };
 
-type ActivityFilter = "all" | "ticket" | "payment" | "account";
+type NotificationFilter = "all" | "order" | "payment" | "other";
 
-function actionLabel(action: string) {
-  const labels: Record<string, string> = {
-    "ticket.created": "Pesanan dibuat",
-    "ticket.status_changed": "Status pesanan diubah",
-    "ticket.payment_status_changed": "Status pembayaran diubah",
-    "ticket.cancelled": "Pesanan dibatalkan",
-    "ticket.soft_deleted": "Pesanan dihapus",
-    "ticket.updated": "Informasi pesanan diperbarui",
-    "payment_proof.submitted": "Bukti pembayaran dikirim",
-    "payment_proof.approved": "Pembayaran disetujui",
-    "payment_proof.rejected": "Pembayaran ditolak",
-    "payment_proof.status_changed": "Status bukti pembayaran diubah",
-    "order_quote.offered": "Penawaran harga tersedia",
-    "fulfillment.updated": "Pembaruan penjemputan/pengantaran",
-    "staff_profile.created": "Profil Staff dibuat",
-    "staff_profile.updated": "Profil Staff diperbarui",
-    "staff_profile.deleted": "Profil Staff dihapus",
-  };
-
-  return labels[action] ?? action.replaceAll(".", " ").replaceAll("_", " ");
-}
-
-function actionGroup(item: ActivityLog): Exclude<ActivityFilter, "all"> {
-  if (item.entity_type === "staff_profile") return "account";
-  if (item.entity_type === "payment_proof" || item.action.includes("payment")) {
-    return "payment";
-  }
-  return "ticket";
-}
-
-function roleLabel(role: string) {
-  if (role === "admin") return "Admin";
-  if (role === "staff") return "Staff";
-  if (role === "customer") return "Pelanggan";
-  return role || "Pengguna";
-}
+type Props = {
+  userId: string;
+};
 
 function formatDate(value: string) {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "Waktu tidak tersedia";
+
+  if (Number.isNaN(date.getTime())) {
+    return "Waktu tidak tersedia";
+  }
 
   return new Intl.DateTimeFormat("id-ID", {
     dateStyle: "medium",
@@ -71,908 +33,746 @@ function formatDate(value: string) {
   }).format(date);
 }
 
-function valueSummary(values: Record<string, unknown> | null) {
-  if (!values) return "";
-  const preferredKeys = [
-    "status",
-    "payment_status",
-    "role",
-    "display_name",
-    "deletion_reason",
-    "cancellation_reason",
-  ];
+function getNotificationType(item: Notification): NotificationFilter {
+  const category = (item.category ?? "").toLowerCase();
+  const title = item.title.toLowerCase();
 
-  return preferredKeys
-    .filter((key) => values[key] !== undefined && values[key] !== null)
-    .map((key) => {
-      const labels: Record<string, string> = {
-        status: "Status",
-        payment_status: "Pembayaran",
-        role: "Role",
-        display_name: "Nama",
-        deletion_reason: "Alasan hapus",
-        cancellation_reason: "Alasan batal",
-      };
-      return `${labels[key] ?? key}: ${String(values[key])}`;
-    })
-    .join(" · ");
+  if (
+    category.includes("pembayaran") ||
+    title.includes("pembayaran") ||
+    title.includes("pembayaran") ||
+    title.includes("transfer") ||
+    title.includes("bukti bayar")
+  ) {
+    return "payment";
+  }
+
+  if (
+    category.includes("pesanan") ||
+    category.includes("order") ||
+    title.includes("pesanan") ||
+    title.includes("tiket") ||
+    title.includes("laundry") ||
+    title.includes("penawaran") ||
+    title.includes("logistik")
+  ) {
+    return "order";
+  }
+
+  return "other";
 }
 
-export default function NotificationsPage() {
-  const router = useRouter();
+function getNotificationIcon(item: Notification) {
+  const type = getNotificationType(item);
 
-  const [activities, setActivities] = useState<ActivityLog[]>([]);
-  const [role, setRole] = useState<"admin" | "staff" | "customer" | null>(null);
-  const [displayName, setDisplayName] = useState("");
-  const [filter, setFilter] = useState<ActivityFilter>("all");
+  if (type === "payment") return "₽";
+  if (type === "order") return "▤";
+
+  return "♧";
+}
+
+export default function CustomerNotifications({ userId }: Props) {
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [filter, setFilter] = useState<NotificationFilter>("all");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
-  const loadActivities = useCallback(
-    async (showRefresh = false) => {
+  const loadNotifications = useCallback(
+    async (refresh = false) => {
       if (!supabase) {
-        setErrorMessage(
-          "Konfigurasi Supabase belum tersedia. Periksa environment variable proyek.",
-        );
+        setErrorMessage("Konfigurasi Supabase belum tersedia.");
         setLoading(false);
         setRefreshing(false);
         return;
       }
 
-      if (showRefresh) setRefreshing(true);
-      else setLoading(true);
+      if (!userId) {
+        setErrorMessage("ID pelanggan tidak tersedia.");
+        setLoading(false);
+        setRefreshing(false);
+        return;
+      }
+
+      if (refresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+
       setErrorMessage("");
 
       try {
         const {
-          data: { session },
-          error: sessionError,
-        } = await supabase.auth.getSession();
+          data: { user },
+          error: authError,
+        } = await supabase.auth.getUser();
 
-        if (sessionError) throw sessionError;
+        if (authError) throw authError;
 
-        if (!session?.user) {
-          router.replace("/login");
-          return;
+        if (!user || user.id !== userId) {
+          throw new Error("Sesi pelanggan tidak valid. Silakan login kembali.");
         }
 
-        const user = session.user;
-        const { data: profile, error: profileError } = await supabase
-          .from("staff_profiles")
-          .select("user_id,display_name,role")
-          .eq("user_id", user.id)
-          .maybeSingle();
+        const { data, error } = await supabase
+          .from("notifications")
+          .select(
+            "id,user_id,ticket_id,ticket_code,title,description,category,created_at",
+          )
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false })
+          .limit(100);
 
-        if (profileError) throw profileError;
+        if (error) throw error;
 
-        const currentRole =
-          profile?.role === "admin"
-            ? "admin"
-            : profile?.role === "staff"
-              ? "staff"
-              : "customer";
-
-        setRole(currentRole);
-        setDisplayName(
-          profile?.display_name ||
-            user.user_metadata?.full_name ||
-            user.user_metadata?.name ||
-            user.email?.split("@")[0] ||
-            "Pengguna VANTA",
-        );
-
-        if (currentRole === "staff") {
-          setActivities([]);
-          setErrorMessage(
-            "Halaman ini menampilkan seluruh aktivitas untuk Admin dan aktivitas pesanan milik pelanggan. Staff dapat melakukan aktivitas melalui dashboard Staff.",
-          );
-          return;
-        }
-
-        if (currentRole === "customer") {
-          const { data, error } = await supabase
-            .from("notifications")
-            .select("id,user_id,ticket_id,ticket_code,title,description,category,created_at")
-            .eq("user_id", user.id)
-            .order("created_at", { ascending: false })
-            .limit(100);
-          if (error) throw error;
-          setActivities((data ?? []).map((item) => ({
-            id: item.id,
-            actor_id: null,
-            actor_name: "VANTA",
-            actor_role: "system",
-            action: item.title.includes("Penawaran") ? "order_quote.offered"
-              : item.title.toLowerCase().includes("logistik") ? "fulfillment.updated"
-                : "ticket.updated",
-            entity_type: item.category === "Pembayaran" ? "payment" : "ticket",
-            entity_id: item.ticket_id,
-            ticket_id: item.ticket_id,
-            ticket_code: item.ticket_code,
-            customer_user_id: item.user_id,
-            old_values: null,
-            new_values: null,
-            details: item.title + (item.description ? " · " + item.description : ""),
-            created_at: item.created_at,
-          })));
-        } else {
-          const { data, error } = await supabase
-            .from("activity_logs")
-            .select(
-              "id,actor_id,actor_name,actor_role,action,entity_type,entity_id,ticket_id,ticket_code,customer_user_id,old_values,new_values,details,created_at",
-            )
-            .order("created_at", { ascending: false })
-            .limit(100);
-          if (error) throw error;
-          setActivities((data ?? []) as ActivityLog[]);
-        }
+        setNotifications((data ?? []) as Notification[]);
       } catch (error) {
-        console.error("Gagal memuat Activity Logs:", error);
+        console.error("Gagal memuat notifikasi:", error);
+
         setErrorMessage(
           error instanceof Error
             ? error.message
-            : "Aktivitas belum dapat dimuat. Silakan coba kembali.",
+            : "Notifikasi belum dapat dimuat. Silakan coba kembali.",
         );
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [router],
+    [userId],
   );
 
   useEffect(() => {
-    void loadActivities();
+    void loadNotifications();
 
     if (!supabase) return;
 
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_OUT") {
-        setActivities([]);
-        router.replace("/login");
-      }
-    });
+    const channel = supabase
+      .channel(`customer-notifications-${userId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "notifications",
+          filter: `user_id=eq.${userId}`,
+        },
+        () => {
+          void loadNotifications(true);
+        },
+      )
+      .subscribe();
 
-    return () => subscription.unsubscribe();
-  }, [loadActivities, router]);
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [userId, loadNotifications]);
 
-  const filteredActivities = useMemo(() => {
+  const filteredNotifications = useMemo(() => {
     const keyword = search.trim().toLowerCase();
 
-    return activities.filter((item) => {
-      const matchesFilter = filter === "all" || actionGroup(item) === filter;
+    return notifications.filter((item) => {
+      const matchesFilter =
+        filter === "all" || getNotificationType(item) === filter;
 
       const searchable = [
-        item.actor_name,
-        item.actor_role,
-        item.action,
-        item.entity_type,
+        item.title,
+        item.description ?? "",
+        item.category ?? "",
         item.ticket_code ?? "",
-        item.details ?? "",
-        valueSummary(item.old_values),
-        valueSummary(item.new_values),
       ]
         .join(" ")
         .toLowerCase();
 
       return matchesFilter && searchable.includes(keyword);
     });
-  }, [activities, filter, search]);
+  }, [notifications, filter, search]);
 
   const stats = useMemo(
     () => ({
-      all: activities.length,
-      ticket: activities.filter((item) => actionGroup(item) === "ticket")
-        .length,
-      payment: activities.filter((item) => actionGroup(item) === "payment")
-        .length,
-      account: activities.filter((item) => actionGroup(item) === "account")
-        .length,
+      all: notifications.length,
+      order: notifications.filter(
+        (item) => getNotificationType(item) === "order",
+      ).length,
+      payment: notifications.filter(
+        (item) => getNotificationType(item) === "payment",
+      ).length,
     }),
-    [activities],
+    [notifications],
   );
 
   if (loading) {
     return (
-      <main className="activity-page">
-        <div className="activity-loading">
-          <span className="activity-spinner" />
-          <p>Memuat riwayat aktivitas VANTA...</p>
+      <section className="customer-notifications">
+        <div className="cn-loading">
+          <span className="cn-spinner" />
+          <p>Memuat notifikasi...</p>
         </div>
-        <style jsx>{`
-          .activity-page {
-            min-height: 100vh;
-            background: #f6f8fb;
-            display: grid;
-            place-items: center;
-            padding: 24px;
-            color: #182230;
-            font-family: Arial, sans-serif;
-          }
-          .activity-loading {
-            text-align: center;
-            color: #64748b;
-          }
-          .activity-spinner {
-            display: inline-block;
-            width: 30px;
-            height: 30px;
-            border: 3px solid #dbe4ee;
-            border-top-color: #176b57;
-            border-radius: 50%;
-            animation: spin 0.8s linear infinite;
-          }
-          @keyframes spin {
-            to {
-              transform: rotate(360deg);
-            }
-          }
-        `}</style>
-      </main>
+
+        <style jsx>{styles}</style>
+      </section>
     );
   }
 
   return (
-    <main className="activity-page">
-      <div className="activity-shell">
-        <header className="activity-header">
-          <Link href="/" className="brand">
-            VANTA<span>.</span>
-          </Link>
-          <nav className="header-nav" aria-label="Navigasi utama">
-            {role === "admin" ? (
-              <Link href="/admin">Dashboard Admin</Link>
-            ) : (
-              <Link href="/user">Dashboard Saya</Link>
-            )}
-            <span className="current-nav">Notifications</span>
-          </nav>
-          <div className="profile-chip">
-            <span className="avatar">
-              {displayName.charAt(0).toUpperCase()}
-            </span>
-            <span>
-              <b>{displayName}</b>
-              <small>{roleLabel(role ?? "customer")}</small>
-            </span>
-          </div>
-        </header>
+    <section className="customer-notifications">
+      <div className="cn-heading">
+        <div>
+          <span className="cn-eyebrow">
+            VANTA LAUNDRYUNAI · CUSTOMER CENTER
+          </span>
 
-        <section className="intro">
-          <div>
-            <p className="eyebrow">VANTA LAUNDRYUNAI · ACTIVITY CENTER</p>
-            <h1>Riwayat Aktivitas</h1>
-            <p className="intro-copy">
-              Pantau perubahan pesanan, pembayaran, dan aktivitas pengelolaan
-              VANTA.
-            </p>
-          </div>
-          <button
-            type="button"
-            className="refresh-button"
-            onClick={() => void loadActivities(true)}
-            disabled={refreshing}
-          >
-            <span aria-hidden="true">↻</span>{" "}
-            {refreshing ? "Memuat..." : "Muat ulang"}
-          </button>
-        </section>
+          <h1>Notifikasi</h1>
 
-        {role === "admin" && (
-          <section className="stats-grid" aria-label="Ringkasan aktivitas">
-            <article className="stat-card">
-              <span>Total aktivitas</span>
-              <strong>{stats.all}</strong>
-              <small>Riwayat yang tersedia</small>
-            </article>
-            <article className="stat-card">
-              <span>Pesanan</span>
-              <strong>{stats.ticket}</strong>
-              <small>Pembuatan dan perubahan tiket</small>
-            </article>
-            <article className="stat-card">
-              <span>Pembayaran</span>
-              <strong>{stats.payment}</strong>
-              <small>Bukti dan verifikasi pembayaran</small>
-            </article>
-            <article className="stat-card">
-              <span>Akun</span>
-              <strong>{stats.account}</strong>
-              <small>Perubahan profil Staff</small>
-            </article>
-          </section>
-        )}
+          <p>Informasi terbaru mengenai pesanan dan pembayaran laundry Anda.</p>
+        </div>
 
-        <section className="activity-panel">
-          <div className="panel-heading">
-            <div>
-              <h2>Aktivitas terbaru</h2>
-              <p>
-                {role === "admin"
-                  ? "Menampilkan aktivitas Admin dan Staff."
-                  : "Menampilkan aktivitas yang berkaitan dengan pesanan akun Anda."}
-              </p>
-            </div>
-            <span className="live-label">
-              <i /> Data Supabase
-            </span>
-          </div>
-
-          <div className="toolbar">
-            <div
-              className="filter-tabs"
-              role="group"
-              aria-label="Filter aktivitas"
-            >
-              {(
-                [
-                  ["all", "Semua"],
-                  ["ticket", "Pesanan"],
-                  ["payment", "Pembayaran"],
-                  ...(role === "admin"
-                    ? [["account", "Akun"] as [ActivityFilter, string]]
-                    : []),
-                ] as [ActivityFilter, string][]
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  className={filter === value ? "filter-active" : ""}
-                  onClick={() => setFilter(value)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <input
-              className="search-input"
-              type="search"
-              placeholder="Cari tiket, aktivitas, atau pelaku..."
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              aria-label="Cari aktivitas"
-            />
-          </div>
-
-          {errorMessage && (
-            <div className="notice" role="status">
-              <strong>Informasi</strong>
-              <p>{errorMessage}</p>
-            </div>
-          )}
-
-          {!errorMessage && filteredActivities.length === 0 ? (
-            <div className="empty-state">
-              <div className="empty-icon">◷</div>
-              <h3>
-                {activities.length === 0
-                  ? "Belum ada aktivitas"
-                  : "Aktivitas tidak ditemukan"}
-              </h3>
-              <p>
-                {activities.length === 0
-                  ? "Aktivitas akan muncul di sini setelah ada pesanan, perubahan status, atau proses pembayaran yang tercatat."
-                  : "Coba ubah kata kunci atau pilih filter aktivitas yang lain."}
-              </p>
-            </div>
-          ) : (
-            filteredActivities.length > 0 && (
-              <div className="activity-list">
-                {filteredActivities.map((item) => {
-                  const oldSummary = valueSummary(item.old_values);
-                  const newSummary = valueSummary(item.new_values);
-
-                  return (
-                    <article className="activity-item" key={item.id}>
-                      <div className={`activity-marker ${actionGroup(item)}`}>
-                        {actionGroup(item) === "payment"
-                          ? "₽"
-                          : actionGroup(item) === "account"
-                            ? "♙"
-                            : "↗"}
-                      </div>
-                      <div className="activity-content">
-                        <div className="activity-topline">
-                          <h3>{actionLabel(item.action)}</h3>
-                          <time dateTime={item.created_at}>
-                            {formatDate(item.created_at)}
-                          </time>
-                        </div>
-                        <p className="activity-description">
-                          {item.details ||
-                            "Aktivitas tercatat pada sistem VANTA."}
-                        </p>
-                        <div className="activity-meta">
-                          <span className="actor">
-                            {item.actor_name} · {roleLabel(item.actor_role)}
-                          </span>
-                          {item.ticket_code && (
-                            <span className="ticket-tag">
-                              Tiket {item.ticket_code}
-                            </span>
-                          )}
-                        </div>
-                        {(oldSummary || newSummary) && (
-                          <div className="change-summary">
-                            {oldSummary && (
-                              <span>
-                                <b>Sebelumnya:</b> {oldSummary}
-                              </span>
-                            )}
-                            {newSummary && (
-                              <span>
-                                <b>Sesudahnya:</b> {newSummary}
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )
-          )}
-          <div className="panel-footer">
-            Menampilkan maksimal 100 aktivitas terbaru.
-          </div>
-        </section>
-
-        <footer className="activity-footer">
-          <Link href="/">VANTA LaundryUNAI</Link>
-          <span>Riwayat aktivitas tersimpan di Supabase.</span>
-        </footer>
+        <button
+          type="button"
+          className="cn-refresh"
+          onClick={() => void loadNotifications(true)}
+          disabled={refreshing}
+        >
+          <span>↻</span>
+          {refreshing ? "Memuat..." : "Muat ulang"}
+        </button>
       </div>
 
-      <style jsx>{`
-        .activity-page {
-          min-height: 100vh;
-          background: #f5f8f7;
-          color: #172b27;
-          padding: 0 22px 42px;
-          font-family: Arial, Helvetica, sans-serif;
-        }
-        .activity-shell {
-          max-width: 1120px;
-          margin: 0 auto;
-        }
-        .activity-header {
-          height: 76px;
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          border-bottom: 1px solid #e3ebe7;
-          gap: 20px;
-        }
-        .brand {
-          font-size: 23px;
-          font-weight: 900;
-          letter-spacing: 2px;
-          color: #153f35;
-          text-decoration: none;
-        }
-        .brand span {
-          color: #d29a42;
-        }
-        .header-nav {
-          display: flex;
-          align-items: center;
-          gap: 24px;
-          font-size: 13px;
-        }
-        .header-nav a {
-          color: #64756f;
-          text-decoration: none;
-        }
-        .current-nav {
-          font-weight: 700;
-          color: #176b57;
-          border-bottom: 2px solid #176b57;
-          padding: 29px 0 25px;
-        }
-        .profile-chip {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-          font-size: 12px;
-        }
-        .profile-chip b,
-        .profile-chip small {
-          display: block;
-        }
-        .profile-chip small {
-          margin-top: 4px;
-          color: #7b8984;
-        }
-        .avatar {
-          width: 36px;
-          height: 36px;
-          border-radius: 50%;
-          display: grid;
-          place-items: center;
-          background: #e1eee8;
-          color: #176b57;
-          font-weight: 800;
-        }
-        .intro {
-          display: flex;
-          justify-content: space-between;
-          align-items: flex-end;
-          padding: 42px 0 26px;
-          gap: 18px;
-        }
-        .eyebrow {
-          font-size: 10px;
-          letter-spacing: 1.8px;
-          font-weight: 800;
-          color: #21816a;
-          margin: 0 0 12px;
-        }
-        .intro h1 {
-          font-size: 34px;
-          letter-spacing: -1px;
-          margin: 0;
-          color: #173c32;
-        }
-        .intro-copy {
-          font-size: 14px;
-          color: #73817b;
-          margin: 10px 0 0;
-          line-height: 1.6;
-        }
-        .refresh-button {
-          border: 1px solid #d5e2dc;
-          background: #fff;
-          color: #245d4e;
-          border-radius: 10px;
-          padding: 11px 15px;
-          font-weight: 700;
-          cursor: pointer;
-        }
-        .refresh-button:disabled {
-          opacity: 0.6;
-          cursor: wait;
-        }
-        .refresh-button span {
-          font-size: 17px;
-          margin-right: 5px;
-        }
-        .stats-grid {
-          display: grid;
-          grid-template-columns: repeat(4, minmax(0, 1fr));
-          gap: 14px;
-          margin-bottom: 22px;
-        }
-        .stat-card {
-          background: #fff;
-          border: 1px solid #e6eeea;
-          border-radius: 14px;
-          padding: 17px 18px;
-          box-shadow: 0 4px 16px rgba(28, 64, 52, 0.035);
-        }
-        .stat-card span,
-        .stat-card small {
-          display: block;
-          color: #718078;
-          font-size: 12px;
-        }
-        .stat-card strong {
-          display: block;
-          font-size: 28px;
-          margin: 8px 0 5px;
-          color: #194b3e;
-        }
-        .stat-card small {
-          font-size: 11px;
-        }
-        .activity-panel {
-          background: #fff;
-          border: 1px solid #e3ebe7;
-          border-radius: 16px;
-          box-shadow: 0 8px 28px rgba(29, 65, 52, 0.045);
-          overflow: hidden;
-        }
-        .panel-heading {
-          padding: 23px 24px 18px;
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 12px;
-        }
-        .panel-heading h2 {
-          font-size: 18px;
-          margin: 0;
-          color: #1c3e34;
-        }
-        .panel-heading p {
-          font-size: 12px;
-          color: #7a8781;
-          margin: 7px 0 0;
-        }
-        .live-label {
-          font-size: 11px;
-          color: #4d7567;
-          background: #edf7f1;
-          border-radius: 30px;
-          padding: 7px 10px;
-          white-space: nowrap;
-        }
-        .live-label i {
-          display: inline-block;
-          width: 6px;
-          height: 6px;
-          background: #2b9a68;
-          border-radius: 50%;
-          margin-right: 6px;
-        }
-        .toolbar {
-          padding: 0 24px 17px;
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 15px;
-          border-bottom: 1px solid #edf1ef;
-        }
-        .filter-tabs {
-          display: flex;
-          gap: 5px;
-          flex-wrap: wrap;
-        }
-        .filter-tabs button {
-          border: 0;
-          background: transparent;
-          color: #718078;
-          padding: 9px 12px;
-          border-radius: 8px;
-          font-size: 12px;
-          cursor: pointer;
-        }
-        .filter-tabs button.filter-active {
-          background: #eaf4ef;
-          color: #176b57;
-          font-weight: 800;
-        }
-        .search-input {
-          width: min(310px, 100%);
-          border: 1px solid #dfe8e3;
-          border-radius: 9px;
-          padding: 10px 12px;
-          font-size: 12px;
-          outline: none;
-          color: #243b33;
-        }
-        .search-input:focus {
-          border-color: #69a58e;
-          box-shadow: 0 0 0 3px rgba(47, 133, 101, 0.1);
-        }
-        .notice {
-          margin: 20px 24px 0;
-          background: #fff8e9;
-          border: 1px solid #f0dfb7;
-          border-radius: 10px;
-          padding: 13px 15px;
-          color: #76551a;
-        }
-        .notice strong {
-          font-size: 12px;
-        }
-        .notice p {
-          font-size: 12px;
-          line-height: 1.6;
-          margin: 5px 0 0;
-        }
-        .empty-state {
-          text-align: center;
-          padding: 58px 22px 62px;
-          color: #78867f;
-        }
-        .empty-icon {
-          width: 48px;
-          height: 48px;
-          margin: 0 auto 14px;
-          border-radius: 50%;
-          display: grid;
-          place-items: center;
-          background: #eef5f1;
-          color: #39836a;
-          font-size: 26px;
-        }
-        .empty-state h3 {
-          color: #294b3e;
-          font-size: 16px;
-          margin: 0 0 8px;
-        }
-        .empty-state p {
-          font-size: 12px;
-          line-height: 1.7;
-          max-width: 420px;
-          margin: 0 auto;
-        }
-        .activity-list {
-          padding: 4px 24px;
-        }
-        .activity-item {
-          display: flex;
-          gap: 14px;
-          padding: 19px 0;
-          border-bottom: 1px solid #edf1ef;
-        }
-        .activity-item:last-child {
-          border-bottom: 0;
-        }
-        .activity-marker {
-          width: 36px;
-          height: 36px;
-          flex: 0 0 36px;
-          border-radius: 11px;
-          display: grid;
-          place-items: center;
-          font-weight: 800;
-          background: #eaf4ef;
-          color: #27745d;
-        }
-        .activity-marker.payment {
-          background: #fff4e5;
-          color: #a66b1b;
-        }
-        .activity-marker.account {
-          background: #eef0fb;
-          color: #5d62a4;
-        }
-        .activity-content {
-          min-width: 0;
-          flex: 1;
-        }
-        .activity-topline {
-          display: flex;
-          justify-content: space-between;
-          align-items: flex-start;
-          gap: 12px;
-        }
-        .activity-topline h3 {
-          font-size: 13px;
-          margin: 1px 0 0;
-          color: #234438;
-        }
-        .activity-topline time {
-          font-size: 10px;
-          color: #89958f;
-          white-space: nowrap;
-        }
-        .activity-description {
-          font-size: 12px;
-          line-height: 1.6;
-          color: #697970;
-          margin: 7px 0 9px;
-        }
-        .activity-meta {
-          display: flex;
-          gap: 8px;
-          align-items: center;
-          flex-wrap: wrap;
-          font-size: 10px;
-        }
-        .actor {
-          color: #62736a;
-        }
-        .ticket-tag {
-          background: #f0f5f2;
-          color: #477263;
-          padding: 5px 8px;
-          border-radius: 6px;
-          font-weight: 700;
-        }
-        .change-summary {
-          display: flex;
-          gap: 8px;
-          flex-wrap: wrap;
-          margin-top: 9px;
-        }
-        .change-summary span {
-          font-size: 10px;
-          color: #66766e;
-          background: #f7f9f8;
-          border: 1px solid #edf1ef;
-          border-radius: 6px;
-          padding: 6px 8px;
-        }
-        .change-summary b {
-          color: #3c5b4d;
-        }
-        .panel-footer {
-          border-top: 1px solid #edf1ef;
-          padding: 13px 24px;
-          color: #89958f;
-          font-size: 10px;
-        }
-        .activity-footer {
-          display: flex;
-          justify-content: space-between;
-          gap: 12px;
-          padding: 22px 2px;
-          color: #8a9690;
-          font-size: 11px;
-        }
-        .activity-footer a {
-          color: #4c7464;
-          text-decoration: none;
-          font-weight: 700;
-        }
-        @media (max-width: 760px) {
-          .activity-page {
-            padding: 0 14px 28px;
-          }
-          .activity-header {
-            height: auto;
-            min-height: 68px;
-            flex-wrap: wrap;
-            padding: 13px 0;
-          }
-          .header-nav {
-            order: 3;
-            width: 100%;
-            gap: 18px;
-          }
-          .current-nav {
-            padding: 8px 0;
-          }
-          .intro {
-            padding: 30px 0 20px;
-            align-items: flex-start;
-            flex-direction: column;
-          }
-          .intro h1 {
-            font-size: 29px;
-          }
-          .stats-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 9px;
-          }
-          .stat-card {
-            padding: 14px;
-          }
-          .panel-heading {
-            padding: 19px 16px 15px;
-          }
-          .toolbar {
-            padding: 0 16px 15px;
-            align-items: stretch;
-            flex-direction: column;
-          }
-          .search-input {
-            width: 100%;
-            box-sizing: border-box;
-          }
-          .activity-list {
-            padding: 3px 16px;
-          }
-          .activity-topline {
-            flex-direction: column;
-            gap: 5px;
-          }
-          .activity-topline time {
-            white-space: normal;
-          }
-          .activity-item {
-            gap: 10px;
-          }
-          .activity-marker {
-            width: 32px;
-            height: 32px;
-            flex-basis: 32px;
-          }
-          .activity-footer {
-            flex-direction: column;
-          }
-          .profile-chip {
-            margin-left: auto;
-          }
-        }
-      `}</style>
-    </main>
+      <div className="cn-stats">
+        <article className="cn-stat-card">
+          <span>Total Notifikasi</span>
+          <strong>{stats.all}</strong>
+          <small>Seluruh informasi</small>
+        </article>
+
+        <article className="cn-stat-card">
+          <span>Pesanan</span>
+          <strong>{stats.order}</strong>
+          <small>Informasi pesanan</small>
+        </article>
+
+        <article className="cn-stat-card">
+          <span>Pembayaran</span>
+          <strong>{stats.payment}</strong>
+          <small>Informasi pembayaran</small>
+        </article>
+      </div>
+
+      <div className="cn-panel">
+        <div className="cn-panel-heading">
+          <div>
+            <h2>Informasi Terbaru</h2>
+            <p>Notifikasi yang dikirim ke akun pelanggan Anda.</p>
+          </div>
+
+          <span className="cn-live">
+            <i />
+            Supabase
+          </span>
+        </div>
+
+        <div className="cn-toolbar">
+          <div className="cn-filters">
+            {(
+              [
+                ["all", "Semua"],
+                ["order", "Pesanan"],
+                ["payment", "Pembayaran"],
+                ["other", "Lainnya"],
+              ] as [NotificationFilter, string][]
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                className={filter === value ? "selected" : ""}
+                onClick={() => setFilter(value)}
+                aria-pressed={filter === value}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <input
+            type="search"
+            className="cn-search"
+            placeholder="Cari notifikasi..."
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            aria-label="Cari notifikasi"
+          />
+        </div>
+
+        {errorMessage && (
+          <div className="cn-error" role="alert">
+            <strong>Notifikasi tidak dapat dimuat</strong>
+            <p>{errorMessage}</p>
+
+            <button type="button" onClick={() => void loadNotifications(true)}>
+              Coba kembali
+            </button>
+          </div>
+        )}
+
+        {!errorMessage && filteredNotifications.length === 0 && (
+          <div className="cn-empty">
+            <div className="cn-empty-icon">♧</div>
+
+            <h3>
+              {notifications.length === 0
+                ? "Belum ada notifikasi"
+                : "Notifikasi tidak ditemukan"}
+            </h3>
+
+            <p>
+              {notifications.length === 0
+                ? "Informasi pesanan dan pembayaran Anda akan muncul di sini."
+                : "Coba ubah kata kunci atau filter notifikasi."}
+            </p>
+          </div>
+        )}
+
+        {!errorMessage && filteredNotifications.length > 0 && (
+          <div className="cn-list">
+            {filteredNotifications.map((item) => {
+              const type = getNotificationType(item);
+
+              return (
+                <article className="cn-item" key={item.id}>
+                  <div className={`cn-icon ${type}`}>
+                    {getNotificationIcon(item)}
+                  </div>
+
+                  <div className="cn-content">
+                    <div className="cn-item-heading">
+                      <h3>{item.title}</h3>
+
+                      <time dateTime={item.created_at}>
+                        {formatDate(item.created_at)}
+                      </time>
+                    </div>
+
+                    {item.description && (
+                      <p className="cn-description">{item.description}</p>
+                    )}
+
+                    <div className="cn-meta">
+                      {item.category && (
+                        <span className="cn-category">{item.category}</span>
+                      )}
+
+                      {item.ticket_code && (
+                        <span className="cn-ticket">
+                          Tiket {item.ticket_code}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="cn-footer">
+          Menampilkan maksimal 100 notifikasi terbaru.
+        </div>
+      </div>
+    </section>
   );
 }
+
+const styles = `
+  .customer-notifications {
+    width: 100%;
+    min-width: 0;
+    color: var(--account-text, #172b27);
+  }
+
+  .cn-heading {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 18px;
+    margin-bottom: 24px;
+  }
+
+  .cn-eyebrow {
+    color: #21816a;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.6px;
+  }
+
+  .cn-heading h1 {
+    margin: 10px 0 0;
+    font-size: 30px;
+    font-weight: 800;
+  }
+
+  .cn-heading p {
+    margin: 8px 0 0;
+    color: #788780;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  .cn-refresh {
+    flex-shrink: 0;
+    padding: 11px 15px;
+    border: 1px solid #d5e2dc;
+    border-radius: 10px;
+    background: #fff;
+    color: #245d4e;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .cn-refresh:disabled {
+    opacity: .6;
+    cursor: wait;
+  }
+
+  .cn-refresh span {
+    margin-right: 6px;
+    font-size: 17px;
+  }
+
+  .cn-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 13px;
+    margin-bottom: 22px;
+  }
+
+  .cn-stat-card {
+    padding: 17px;
+    border: 1px solid #e5ede8;
+    border-radius: 13px;
+    background: #fff;
+    box-shadow: 0 4px 16px rgba(28, 64, 52, .035);
+  }
+
+  .cn-stat-card span,
+  .cn-stat-card small {
+    display: block;
+    color: #718078;
+    font-size: 11px;
+  }
+
+  .cn-stat-card strong {
+    display: block;
+    margin: 8px 0 4px;
+    color: #194b3e;
+    font-size: 27px;
+  }
+
+  .cn-panel {
+    overflow: hidden;
+    border: 1px solid #e3ebe7;
+    border-radius: 15px;
+    background: #fff;
+    box-shadow: 0 8px 28px rgba(29, 65, 52, .045);
+  }
+
+  .cn-panel-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 22px 23px 17px;
+  }
+
+  .cn-panel-heading h2 {
+    margin: 0;
+    color: #1c3e34;
+    font-size: 17px;
+  }
+
+  .cn-panel-heading p {
+    margin: 7px 0 0;
+    color: #7a8781;
+    font-size: 12px;
+  }
+
+  .cn-live {
+    padding: 7px 10px;
+    border-radius: 30px;
+    background: #edf7f1;
+    color: #4d7567;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  .cn-live i {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: #2b9a68;
+  }
+
+  .cn-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 0 23px 16px;
+    border-bottom: 1px solid #edf1ef;
+  }
+
+  .cn-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .cn-filters button {
+    padding: 9px 11px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #718078;
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .cn-filters button.selected {
+    background: #eaf4ef;
+    color: #176b57;
+    font-weight: 800;
+  }
+
+  .cn-search {
+    width: min(260px, 100%);
+    padding: 10px 12px;
+    border: 1px solid #dfe8e3;
+    border-radius: 9px;
+    outline: none;
+    color: #243b33;
+    font-size: 12px;
+  }
+
+  .cn-search:focus {
+    border-color: #69a58e;
+    box-shadow: 0 0 0 3px rgba(47, 133, 101, .1);
+  }
+
+  .cn-list {
+    padding: 4px 23px;
+  }
+
+  .cn-item {
+    display: flex;
+    gap: 13px;
+    padding: 19px 0;
+    border-bottom: 1px solid #edf1ef;
+  }
+
+  .cn-item:last-child {
+    border-bottom: 0;
+  }
+
+  .cn-icon {
+    display: grid;
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+    place-items: center;
+    border-radius: 11px;
+    background: #eaf4ef;
+    color: #27745d;
+    font-weight: 800;
+  }
+
+  .cn-icon.payment {
+    background: #fff4e5;
+    color: #a66b1b;
+  }
+
+  .cn-icon.other {
+    background: #eef0fb;
+    color: #5d62a4;
+  }
+
+  .cn-content {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .cn-item-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .cn-item-heading h3 {
+    margin: 1px 0 0;
+    color: #234438;
+    font-size: 13px;
+  }
+
+  .cn-item-heading time {
+    color: #89958f;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  .cn-description {
+    margin: 7px 0 9px;
+    color: #697970;
+    font-size: 12px;
+    line-height: 1.7;
+  }
+
+  .cn-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .cn-category,
+  .cn-ticket {
+    padding: 5px 8px;
+    border-radius: 6px;
+    background: #f0f5f2;
+    color: #477263;
+    font-size: 10px;
+    font-weight: 700;
+  }
+
+  .cn-empty,
+  .cn-loading {
+    padding: 55px 20px;
+    text-align: center;
+    color: #78867f;
+  }
+
+  .cn-empty-icon {
+    display: grid;
+    width: 48px;
+    height: 48px;
+    margin: 0 auto 14px;
+    place-items: center;
+    border-radius: 50%;
+    background: #eef5f1;
+    color: #39836a;
+    font-size: 25px;
+  }
+
+  .cn-empty h3 {
+    margin: 0 0 8px;
+    color: #294b3e;
+    font-size: 15px;
+  }
+
+  .cn-empty p {
+    max-width: 420px;
+    margin: 0 auto;
+    font-size: 12px;
+    line-height: 1.7;
+  }
+
+  .cn-error {
+    margin: 18px 23px;
+    padding: 14px;
+    border: 1px solid #f0dfb7;
+    border-radius: 10px;
+    background: #fff8e9;
+    color: #76551a;
+  }
+
+  .cn-error p {
+    font-size: 12px;
+    line-height: 1.6;
+  }
+
+  .cn-error button {
+    padding: 8px 12px;
+    border: 0;
+    border-radius: 7px;
+    background: #176b57;
+    color: white;
+    cursor: pointer;
+  }
+
+  .cn-footer {
+    padding: 13px 23px;
+    border-top: 1px solid #edf1ef;
+    color: #89958f;
+    font-size: 10px;
+  }
+
+  .cn-spinner {
+    display: inline-block;
+    width: 28px;
+    height: 28px;
+    border: 3px solid #dbe4ee;
+    border-top-color: #176b57;
+    border-radius: 50%;
+    animation: cn-spin .8s linear infinite;
+  }
+
+  @keyframes cn-spin {
+    to { transform: rotate(360deg); }
+  }
+
+  @media (max-width: 760px) {
+    .cn-heading {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    .cn-heading h1 {
+      font-size: 26px;
+    }
+
+    .cn-stats {
+      gap: 8px;
+    }
+
+    .cn-stat-card {
+      padding: 12px;
+    }
+
+    .cn-stat-card strong {
+      font-size: 23px;
+    }
+
+    .cn-toolbar {
+      align-items: stretch;
+      flex-direction: column;
+      padding: 0 15px 15px;
+    }
+
+    .cn-search {
+      width: 100%;
+      box-sizing: border-box;
+    }
+
+    .cn-panel-heading {
+      padding: 18px 15px 15px;
+    }
+
+    .cn-list {
+      padding: 3px 15px;
+    }
+
+    .cn-item-heading {
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .cn-item-heading time {
+      white-space: normal;
+    }
+
+    .cn-footer {
+      padding: 13px 15px;
+    }
+  }
+`;

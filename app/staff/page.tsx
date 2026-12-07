@@ -5,6 +5,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { supabase } from "@/lib/supabase";
 import UnreadBadge from "@/components/UnreadBadge";
+import StaffRequestsPage from "./requests/page";
+import ChatInbox from "@/components/chat/ChatInbox";
+import AccountSettingsPage from "./settings/page";
 
 type Service = {
   service_code: string;
@@ -150,6 +153,29 @@ export default function Staff() {
     useState(false);
   const [permanentDeleteReason, setPermanentDeleteReason] = useState("");
   const [showForm, setShowForm] = useState(true);
+
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(true);
+  const [activeSection, setActiveSection] = useState<
+    | "dashboard"
+    | "pesanan"
+    | "permintaan-user"
+    | "live-chat"
+    | "pengaturan-akun"
+    | "buat-pesanan"
+    | "pelanggan"
+    | "verifikasi-pembayaran"
+  >("dashboard");
+  const [darkMode, setDarkMode] = useState(false);
+
+  useEffect(() => {
+    const savedTheme = window.localStorage.getItem("vanta-theme");
+    setDarkMode(savedTheme === "dark");
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = darkMode ? "dark" : "light";
+    window.localStorage.setItem("vanta-theme", darkMode ? "dark" : "light");
+  }, [darkMode]);
 
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -1174,7 +1200,7 @@ export default function Staff() {
 
   if (!loggedIn) {
     return (
-      <main className="shell" aria-live="polite">
+      <main className="shell staff-app staff-auth-state" aria-live="polite">
         <section className="staff-login-layout">
           <div className="staff-login-card">
             <p className="muted">
@@ -1191,8 +1217,13 @@ export default function Staff() {
   // ==========================================
 
   return (
-    <main className="shell staff-app">
-      <aside className="staff-sidebar">
+    <main
+      className={`shell staff-app${mobileMenuOpen ? " sidebar-open" : " sidebar-closed"}`}
+    >
+      <aside
+        id="vanta-staff-sidebar"
+        className={`staff-sidebar${mobileMenuOpen ? " is-open" : ""}`}
+      >
         <Link className="logo" href="/staff">
           VANTA
         </Link>
@@ -1202,40 +1233,84 @@ export default function Staff() {
         <div className="sidebar-group">
           <span className="sidebar-label">MENU UTAMA</span>
 
-          <a className="sidebar-link active" href="#dashboard">
+          <button
+            type="button"
+            className={`sidebar-link${activeSection === "dashboard" ? " active" : ""}`}
+            onClick={() => setActiveSection("dashboard")}
+          >
             ▦ Dashboard
-          </a>
+          </button>
+        </div>
 
-          <a className="sidebar-link" href="#pesanan">
+        <div className="sidebar-group">
+          <span className="sidebar-label">OPERASIONAL</span>
+
+          <button
+            type="button"
+            className={`sidebar-link${activeSection === "pesanan" ? " active" : ""}`}
+            onClick={() => setActiveSection("pesanan")}
+          >
             ▤ Daftar pesanan
-          </a>
+          </button>
 
-          <Link className="sidebar-link" href="/staff/requests">
-            Permintaan User <UnreadBadge kind="requests" />
-          </Link>
-
-          <a className="sidebar-link" href="#buat-pesanan">
+          <button
+            type="button"
+            className={`sidebar-link${activeSection === "buat-pesanan" ? " active" : ""}`}
+            onClick={() => setActiveSection("buat-pesanan")}
+          >
             ＋ Buat pesanan
-          </a>
+          </button>
 
-          <a className="sidebar-link" href="#pelanggan">
-            ♙ Data pelanggan
-          </a>
-
-          <a className="sidebar-link" href="#verifikasi-pembayaran">
+          <button
+            type="button"
+            className={`sidebar-link${activeSection === "verifikasi-pembayaran" ? " active" : ""}`}
+            onClick={() => setActiveSection("verifikasi-pembayaran")}
+          >
             ◈ Verifikasi Pembayaran
             {pendingProofCount > 0 && (
               <span className="order-count">{pendingProofCount}</span>
             )}
-          </a>
+          </button>
+        </div>
 
-          <Link className="sidebar-link" href="/staff/chat">
+        <div className="sidebar-group">
+          <span className="sidebar-label">PELAYANAN PELANGGAN</span>
+
+          <button
+            type="button"
+            className={`sidebar-link${activeSection === "permintaan-user" ? " active" : ""}`}
+            onClick={() => setActiveSection("permintaan-user")}
+          >
+            Permintaan User <UnreadBadge kind="requests" />
+          </button>
+
+          <button
+            type="button"
+            className={`sidebar-link${activeSection === "live-chat" ? " active" : ""}`}
+            onClick={() => setActiveSection("live-chat")}
+          >
             ◉ Live Chat
-          </Link>
+          </button>
 
-          <Link className="sidebar-link" href="/staff/settings">
+          <button
+            type="button"
+            className={`sidebar-link${activeSection === "pelanggan" ? " active" : ""}`}
+            onClick={() => setActiveSection("pelanggan")}
+          >
+            ♙ Data pelanggan
+          </button>
+        </div>
+
+        <div className="sidebar-group">
+          <span className="sidebar-label">AKUN</span>
+
+          <button
+            type="button"
+            className={`sidebar-link${activeSection === "pengaturan-akun" ? " active" : ""}`}
+            onClick={() => setActiveSection("pengaturan-akun")}
+          >
             ⚙ Pengaturan Akun
-          </Link>
+          </button>
         </div>
 
         <div className="sidebar-bottom">
@@ -1272,10 +1347,24 @@ export default function Staff() {
 
       <div className="staff-main">
         <header className="staff-topbar">
-          <div>
+          <div className="staff-topbar-heading">
             <span className="section-eyebrow">LAUNDRYUNAI / OPERASIONAL</span>
-
-            <h1>Dashboard</h1>
+            <h1>
+              {
+                (
+                  {
+                    dashboard: "Dashboard",
+                    pesanan: "Daftar Pesanan",
+                    "permintaan-user": "Permintaan User",
+                    "live-chat": "Live Chat",
+                    "pengaturan-akun": "Pengaturan Akun",
+                    "buat-pesanan": "Buat Pesanan",
+                    pelanggan: "Data Pelanggan",
+                    "verifikasi-pembayaran": "Verifikasi Pembayaran",
+                  } as const
+                )[activeSection]
+              }
+            </h1>
           </div>
 
           <div className="staff-top-actions">
@@ -1294,1022 +1383,1063 @@ export default function Staff() {
             >
               ↻ Perbarui
             </button>
+
+            <button
+              type="button"
+              className="vanta-theme-toggle"
+              onClick={() => setDarkMode((value) => !value)}
+              aria-label={
+                darkMode ? "Aktifkan mode terang" : "Aktifkan mode gelap"
+              }
+              title={darkMode ? "Mode terang" : "Mode gelap"}
+            >
+              {darkMode ? "☀" : "☾"}
+            </button>
+
+            <button
+              type="button"
+              className="vanta-menu-toggle"
+              onClick={() => setMobileMenuOpen((value) => !value)}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="vanta-staff-sidebar"
+              aria-label={mobileMenuOpen ? "Tutup menu" : "Buka menu"}
+              title={mobileMenuOpen ? "Tutup menu" : "Buka menu"}
+            >
+              <span></span>
+              <span></span>
+              <span></span>
+            </button>
           </div>
         </header>
 
-        <section id="dashboard" className="staff-content">
-          {/* RINGKASAN DASHBOARD */}
-
-          <div className="welcome-row">
-            <div>
-              <h2>Selamat bekerja!</h2>
-              <p>Berikut ringkasan aktivitas laundry saat ini.</p>
-            </div>
-
-            <button
-              className="primary"
-              type="button"
-              onClick={() => {
-                setShowForm(true);
-
-                document.getElementById("buat-pesanan")?.scrollIntoView({
-                  behavior: "smooth",
-                });
-              }}
-            >
-              + Buat pesanan
-            </button>
-          </div>
-
-          <div className="staff-stats">
-            {[
-              ["Total pesanan", stats.total, "Pesanan tercatat"],
-              ["Baru diterima", stats.received, "Menunggu pengerjaan"],
-              ["Sedang diproses", stats.processing, "Dalam pengerjaan"],
-              ["Selesai / diambil", stats.completed, "Pesanan selesai"],
-              ["Menunggu pembayaran", stats.unpaid, "Belum lunas"],
-            ].map(([label, value, description]) => (
-              <article className="staff-stat-card" key={String(label)}>
-                <span>{label}</span>
-                <strong>{value}</strong>
-                <small>{description}</small>
-              </article>
-            ))}
-          </div>
-
+        <section className="staff-content">
           {message && (
-            <div className="staff-message">
+            <div className="staff-message" role="status">
               <span>{message}</span>
-
-              <button type="button" onClick={() => setMessage("")}>
+              <button
+                type="button"
+                onClick={() => setMessage("")}
+                aria-label="Tutup pesan"
+              >
                 ×
               </button>
             </div>
           )}
+          {activeSection === "dashboard" && (
+            <>
+              {/* RINGKASAN DASHBOARD */}
 
-          {/* FORM PEMBUATAN PESANAN */}
-
-          <section id="buat-pesanan" className="staff-section-card">
-            <div className="staff-section-heading">
-              <div>
-                <span className="section-eyebrow">ORDER MANAGEMENT</span>
-
-                <h2>Buat pesanan laundry</h2>
-
-                <p>Data pesanan akan disimpan ke Supabase.</p>
-              </div>
-
-              <button
-                className="secondary"
-                type="button"
-                onClick={() => setShowForm(!showForm)}
-              >
-                {showForm ? "Tutup formulir" : "Buka formulir"}
-              </button>
-            </div>
-
-            {showForm && (
-              <form className="order-form" onSubmit={createOrder}>
-                <div className="form-section-title">
-                  <span>01</span>
-
-                  <div>
-                    <b>Informasi pelanggan</b>
-                    <small>Data identitas pelanggan laundry.</small>
-                  </div>
-                </div>
-
-                <div className="form-grid">
-                  <div className="form-field">
-                    <label>Nama pelanggan</label>
-
-                    <input
-                      value={customerName}
-                      onChange={(event) => setCustomerName(event.target.value)}
-                      maxLength={120}
-                      required
-                    />
-                  </div>
-
-                  <div className="form-field">
-                    <label>Nomor HP</label>
-
-                    <input
-                      type="tel"
-                      value={customerPhone}
-                      onChange={(event) => setCustomerPhone(event.target.value)}
-                      maxLength={20}
-                      required
-                    />
-                  </div>
-
-                  <div className="form-field">
-                    <label>Email akun pelanggan (opsional)</label>
-
-                    <input
-                      type="email"
-                      value={customerEmail}
-                      onChange={(event) => setCustomerEmail(event.target.value)}
-                      placeholder="Kosongkan jika pelanggan belum memiliki akun"
-                      maxLength={254}
-                      autoComplete="off"
-                    />
-
-                    <small>
-                      Jika email terdaftar di VANTA, pesanan akan terhubung
-                      dengan akun pelanggan. Jika tidak, pesanan dibuat sebagai
-                      pelanggan tamu.
-                    </small>
-                  </div>
-                </div>
-
-                <div className="form-section-title">
-                  <span>02</span>
-
-                  <div>
-                    <b>Informasi cucian</b>
-                    <small>Pilih layanan dan masukkan berat cucian.</small>
-                  </div>
-                </div>
-
-                <div className="form-grid">
-                  <div className="form-field">
-                    <label>Berat cucian (kg)</label>
-
-                    <input
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      value={weight}
-                      onChange={(event) => setWeight(event.target.value)}
-                      required
-                    />
-                  </div>
-
-                  <div className="form-field">
-                    <label>Jenis layanan</label>
-
-                    <select
-                      value={serviceCode}
-                      onChange={(event) => setServiceCode(event.target.value)}
-                      required
-                    >
-                      {services.map((service) => (
-                        <option
-                          key={service.service_code}
-                          value={service.service_code}
-                        >
-                          {service.service_name} — {money(service.price_per_kg)}
-                          /kg
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="form-section-title">
-                  <span>03</span>
-
-                  <div>
-                    <b>Barang tambahan</b>
-                    <small>
-                      Semua barang tambahan dihitung per buah (pcs).
-                    </small>
-                  </div>
-                </div>
-
-                <div className="item-list">
-                  {items.map((item, index) => {
-                    const product = catalog.find(
-                      (entry) => entry.item_code === item.item_code,
-                    );
-
-                    return (
-                      <div
-                        className="item-entry"
-                        key={`${item.item_code}-${index}`}
-                      >
-                        <div className="item-entry-heading">
-                          <b>Barang {index + 1}</b>
-
-                          <button
-                            type="button"
-                            className="remove-item"
-                            onClick={() => removeItem(index)}
-                          >
-                            Hapus
-                          </button>
-                        </div>
-
-                        <div className="form-grid item-grid">
-                          <div className="form-field">
-                            <label>Jenis barang</label>
-
-                            <select
-                              value={item.item_code}
-                              onChange={(event) =>
-                                updateItem(
-                                  index,
-                                  "item_code",
-                                  event.target.value,
-                                )
-                              }
-                            >
-                              {catalog.map((entry) => (
-                                <option
-                                  key={entry.item_code}
-                                  value={entry.item_code}
-                                >
-                                  {entry.item_name}
-                                  {entry.variant ? ` - ${entry.variant}` : ""}
-                                  {" — "}
-                                  {money(entry.price)}/pcs
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
-                          <div className="form-field">
-                            <label>Jumlah (pcs)</label>
-
-                            <input
-                              type="number"
-                              min="1"
-                              step="1"
-                              value={item.quantity}
-                              onChange={(event) =>
-                                updateItem(
-                                  index,
-                                  "quantity",
-                                  Number(event.target.value),
-                                )
-                              }
-                            />
-                          </div>
-
-                          <div className="form-field">
-                            <label>Catatan</label>
-
-                            <input
-                              value={item.notes}
-                              onChange={(event) =>
-                                updateItem(index, "notes", event.target.value)
-                              }
-                              maxLength={160}
-                              placeholder="Opsional"
-                            />
-                          </div>
-                        </div>
-
-                        <small>
-                          {product
-                            ? `${money(product.price)} × ${
-                                item.quantity
-                              } = ${money(product.price * item.quantity)}`
-                            : "Harga tidak tersedia"}
-                        </small>
-                      </div>
-                    );
-                  })}
+              <div className="welcome-row">
+                <div>
+                  <h2>Selamat bekerja!</h2>
+                  <p>Berikut ringkasan aktivitas laundry saat ini.</p>
                 </div>
 
                 <button
+                  className="primary"
                   type="button"
-                  className="add-item-button"
-                  onClick={addItem}
+                  onClick={() => {
+                    setActiveSection("buat-pesanan");
+                    setShowForm(true);
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
                 >
-                  + Tambah jenis barang
+                  + Buat pesanan
                 </button>
+              </div>
 
-                <div className="form-section-title">
-                  <span>04</span>
+              <div className="staff-stats">
+                {[
+                  ["Total pesanan", stats.total, "Pesanan tercatat"],
+                  ["Baru diterima", stats.received, "Menunggu pengerjaan"],
+                  ["Sedang diproses", stats.processing, "Dalam pengerjaan"],
+                  ["Selesai / diambil", stats.completed, "Pesanan selesai"],
+                  ["Menunggu pembayaran", stats.unpaid, "Belum lunas"],
+                ].map(([label, value, description]) => (
+                  <article className="staff-stat-card" key={String(label)}>
+                    <span>{label}</span>
+                    <strong>{value}</strong>
+                    <small>{description}</small>
+                  </article>
+                ))}
+              </div>
+            </>
+          )}
 
-                  <div>
-                    <b>Catatan pesanan</b>
-                    <small>Informasi tambahan untuk petugas.</small>
-                  </div>
+          {activeSection === "permintaan-user" && (
+            <section className="staff-section-card staff-requests-host">
+              <StaffRequestsPage />
+            </section>
+          )}
+
+          {activeSection === "live-chat" && (
+            <section
+              id="live-chat"
+              className="staff-section-card staff-chat-host"
+            >
+              <div className="staff-section-heading">
+                <div>
+                  <span className="section-eyebrow">
+                    CUSTOMER COMMUNICATION
+                  </span>
+                  <h2>Live Chat VANTA</h2>
+                  <p>Pusat komunikasi pelanggan dan Staff VANTA.</p>
+                </div>
+              </div>
+              <ChatInbox />
+            </section>
+          )}
+
+          {activeSection === "pengaturan-akun" && (
+            <section className="staff-section-card staff-settings-host">
+              <AccountSettingsPage />
+            </section>
+          )}
+
+          {activeSection === "buat-pesanan" && (
+            <section id="buat-pesanan" className="staff-section-card">
+              <div className="staff-section-heading">
+                <div>
+                  <span className="section-eyebrow">ORDER MANAGEMENT</span>
+
+                  <h2>Buat pesanan laundry</h2>
+
+                  <p>Data pesanan akan disimpan ke Supabase.</p>
                 </div>
 
-                <div className="form-field">
-                  <label>Catatan</label>
+                <button
+                  className="secondary"
+                  type="button"
+                  onClick={() => setShowForm(!showForm)}
+                >
+                  {showForm ? "Tutup formulir" : "Buka formulir"}
+                </button>
+              </div>
 
-                  <input
-                    value={note}
-                    onChange={(event) => setNote(event.target.value)}
-                    maxLength={160}
-                    placeholder="Catatan tambahan (opsional)"
-                  />
-                </div>
+              {showForm && (
+                <form className="order-form" onSubmit={createOrder}>
+                  <div className="form-section-title">
+                    <span>01</span>
 
-                <div className="order-summary">
-                  <div>
-                    <span>Berat cucian</span>
-                    <b>{weight || "0"} kg</b>
+                    <div>
+                      <b>Informasi pelanggan</b>
+                      <small>Data identitas pelanggan laundry.</small>
+                    </div>
                   </div>
 
-                  <div>
-                    <span>Subtotal layanan</span>
-                    <b>{money(laundrySubtotal)}</b>
+                  <div className="form-grid">
+                    <div className="form-field">
+                      <label>Nama pelanggan</label>
+
+                      <input
+                        value={customerName}
+                        onChange={(event) =>
+                          setCustomerName(event.target.value)
+                        }
+                        maxLength={120}
+                        required
+                      />
+                    </div>
+
+                    <div className="form-field">
+                      <label>Nomor HP</label>
+
+                      <input
+                        type="tel"
+                        value={customerPhone}
+                        onChange={(event) =>
+                          setCustomerPhone(event.target.value)
+                        }
+                        maxLength={20}
+                        required
+                      />
+                    </div>
+
+                    <div className="form-field">
+                      <label>Email akun pelanggan (opsional)</label>
+
+                      <input
+                        type="email"
+                        value={customerEmail}
+                        onChange={(event) =>
+                          setCustomerEmail(event.target.value)
+                        }
+                        placeholder="Kosongkan jika pelanggan belum memiliki akun"
+                        maxLength={254}
+                        autoComplete="off"
+                      />
+
+                      <small>
+                        Jika email terdaftar di VANTA, pesanan akan terhubung
+                        dengan akun pelanggan. Jika tidak, pesanan dibuat
+                        sebagai pelanggan tamu.
+                      </small>
+                    </div>
                   </div>
 
-                  <div>
-                    <span>Subtotal barang tambahan</span>
-                    <b>{money(itemSubtotal)}</b>
+                  <div className="form-section-title">
+                    <span>02</span>
+
+                    <div>
+                      <b>Informasi cucian</b>
+                      <small>Pilih layanan dan masukkan berat cucian.</small>
+                    </div>
                   </div>
 
-                  <div className="summary-total">
-                    <span>Estimasi total</span>
-                    <strong>{money(estimatedTotal)}</strong>
+                  <div className="form-grid">
+                    <div className="form-field">
+                      <label>Berat cucian (kg)</label>
+
+                      <input
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        value={weight}
+                        onChange={(event) => setWeight(event.target.value)}
+                        required
+                      />
+                    </div>
+
+                    <div className="form-field">
+                      <label>Jenis layanan</label>
+
+                      <select
+                        value={serviceCode}
+                        onChange={(event) => setServiceCode(event.target.value)}
+                        required
+                      >
+                        {services.map((service) => (
+                          <option
+                            key={service.service_code}
+                            value={service.service_code}
+                          >
+                            {service.service_name} —{" "}
+                            {money(service.price_per_kg)}
+                            /kg
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
-                </div>
 
-                <p className="warning">
-                  Pesanan akan menunggu pembayaran. Kode tiket baru diterbitkan
-                  setelah pembayaran berhasil diverifikasi.
-                </p>
+                  <div className="form-section-title">
+                    <span>03</span>
 
-                <div className="form-submit-row">
-                  <p className="tiny">
-                    Periksa kembali data sebelum membuat pesanan.
-                  </p>
+                    <div>
+                      <b>Barang tambahan</b>
+                      <small>
+                        Semua barang tambahan dihitung per buah (pcs).
+                      </small>
+                    </div>
+                  </div>
+
+                  <div className="item-list">
+                    {items.map((item, index) => {
+                      const product = catalog.find(
+                        (entry) => entry.item_code === item.item_code,
+                      );
+
+                      return (
+                        <div
+                          className="item-entry"
+                          key={`${item.item_code}-${index}`}
+                        >
+                          <div className="item-entry-heading">
+                            <b>Barang {index + 1}</b>
+
+                            <button
+                              type="button"
+                              className="remove-item"
+                              onClick={() => removeItem(index)}
+                            >
+                              Hapus
+                            </button>
+                          </div>
+
+                          <div className="form-grid item-grid">
+                            <div className="form-field">
+                              <label>Jenis barang</label>
+
+                              <select
+                                value={item.item_code}
+                                onChange={(event) =>
+                                  updateItem(
+                                    index,
+                                    "item_code",
+                                    event.target.value,
+                                  )
+                                }
+                              >
+                                {catalog.map((entry) => (
+                                  <option
+                                    key={entry.item_code}
+                                    value={entry.item_code}
+                                  >
+                                    {entry.item_name}
+                                    {entry.variant ? ` - ${entry.variant}` : ""}
+                                    {" — "}
+                                    {money(entry.price)}/pcs
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+
+                            <div className="form-field">
+                              <label>Jumlah (pcs)</label>
+
+                              <input
+                                type="number"
+                                min="1"
+                                step="1"
+                                value={item.quantity}
+                                onChange={(event) =>
+                                  updateItem(
+                                    index,
+                                    "quantity",
+                                    Number(event.target.value),
+                                  )
+                                }
+                              />
+                            </div>
+
+                            <div className="form-field">
+                              <label>Catatan</label>
+
+                              <input
+                                value={item.notes}
+                                onChange={(event) =>
+                                  updateItem(index, "notes", event.target.value)
+                                }
+                                maxLength={160}
+                                placeholder="Opsional"
+                              />
+                            </div>
+                          </div>
+
+                          <small>
+                            {product
+                              ? `${money(product.price)} × ${
+                                  item.quantity
+                                } = ${money(product.price * item.quantity)}`
+                              : "Harga tidak tersedia"}
+                          </small>
+                        </div>
+                      );
+                    })}
+                  </div>
 
                   <button
-                    className="primary"
-                    type="submit"
-                    disabled={submitting || !services.length}
+                    type="button"
+                    className="add-item-button"
+                    onClick={addItem}
                   >
-                    {submitting ? "Menyimpan..." : "Buat pesanan →"}
+                    + Tambah jenis barang
                   </button>
+
+                  <div className="form-section-title">
+                    <span>04</span>
+
+                    <div>
+                      <b>Catatan pesanan</b>
+                      <small>Informasi tambahan untuk petugas.</small>
+                    </div>
+                  </div>
+
+                  <div className="form-field">
+                    <label>Catatan</label>
+
+                    <input
+                      value={note}
+                      onChange={(event) => setNote(event.target.value)}
+                      maxLength={160}
+                      placeholder="Catatan tambahan (opsional)"
+                    />
+                  </div>
+
+                  <div className="order-summary">
+                    <div>
+                      <span>Berat cucian</span>
+                      <b>{weight || "0"} kg</b>
+                    </div>
+
+                    <div>
+                      <span>Subtotal layanan</span>
+                      <b>{money(laundrySubtotal)}</b>
+                    </div>
+
+                    <div>
+                      <span>Subtotal barang tambahan</span>
+                      <b>{money(itemSubtotal)}</b>
+                    </div>
+
+                    <div className="summary-total">
+                      <span>Estimasi total</span>
+                      <strong>{money(estimatedTotal)}</strong>
+                    </div>
+                  </div>
+
+                  <p className="warning">
+                    Pesanan akan menunggu pembayaran. Kode tiket baru
+                    diterbitkan setelah pembayaran berhasil diverifikasi.
+                  </p>
+
+                  <div className="form-submit-row">
+                    <p className="tiny">
+                      Periksa kembali data sebelum membuat pesanan.
+                    </p>
+
+                    <button
+                      className="primary"
+                      type="submit"
+                      disabled={submitting || !services.length}
+                    >
+                      {submitting ? "Menyimpan..." : "Buat pesanan →"}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </section>
+          )}
+
+          {activeSection === "pesanan" && (
+            <section id="pesanan" className="staff-section-card">
+              <div className="staff-section-heading">
+                <div>
+                  <span className="section-eyebrow">ORDER OVERVIEW</span>
+
+                  <h2>Daftar pesanan</h2>
+
+                  <p>Data langsung dari database VANTA.</p>
                 </div>
-              </form>
-            )}
-          </section>
 
-          {/* DAFTAR PESANAN */}
-
-          <section id="pesanan" className="staff-section-card">
-            <div className="staff-section-heading">
-              <div>
-                <span className="section-eyebrow">ORDER OVERVIEW</span>
-
-                <h2>Daftar pesanan</h2>
-
-                <p>Data langsung dari database VANTA.</p>
+                <span className="order-count">
+                  {filteredOrders.length} pesanan
+                </span>
               </div>
 
-              <span className="order-count">
-                {filteredOrders.length} pesanan
-              </span>
-            </div>
+              <div className="order-toolbar">
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Cari ID, nama, atau nomor HP..."
+                />
 
-            <div className="order-toolbar">
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Cari ID, nama, atau nomor HP..."
-              />
+                <select
+                  value={statusFilter}
+                  onChange={(event) => setStatusFilter(event.target.value)}
+                >
+                  <option value="Semua">Semua status</option>
 
-              <select
-                value={statusFilter}
-                onChange={(event) => setStatusFilter(event.target.value)}
-              >
-                <option value="Semua">Semua status</option>
+                  {[
+                    "Menunggu Pembayaran",
+                    "Diterima",
+                    "Diproses",
+                    "Sedang Dicuci",
+                    "Sedang Disetrika",
+                    "Sedang Dilipat",
+                    "Selesai",
+                    "Siap Diambil",
+                    "Diambil",
+                    "Dibatalkan",
+                  ].map((status) => (
+                    <option key={status} value={status}>
+                      {status}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-                {[
-                  "Menunggu Pembayaran",
-                  "Diterima",
-                  "Diproses",
-                  "Sedang Dicuci",
-                  "Sedang Disetrika",
-                  "Sedang Dilipat",
-                  "Selesai",
-                  "Siap Diambil",
-                  "Diambil",
-                  "Dibatalkan",
-                ].map((status) => (
-                  <option key={status} value={status}>
-                    {status}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 12,
-                flexWrap: "wrap",
-                margin: "14px 0",
-                padding: 12,
-                border: "1px solid #fecaca",
-                borderRadius: 12,
-                background: "#fffafa",
-              }}
-            >
-              <span>{selectedOrderIds.length} pesanan dipilih</span>
-              <button
-                type="button"
-                className="remove-item"
-                disabled={submitting || selectedOrderIds.length === 0}
-                onClick={() => {
-                  setPermanentDeleteReason("");
-                  setShowPermanentDeleteModal(true);
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 12,
+                  flexWrap: "wrap",
+                  margin: "14px 0",
+                  padding: 12,
+                  border: "1px solid #fecaca",
+                  borderRadius: 12,
+                  background: "#fffafa",
                 }}
-                style={{ color: "#b91c1c", fontWeight: 700 }}
               >
-                {submitting
-                  ? "Memproses..."
-                  : `Hapus permanen (${selectedOrderIds.length})`}
-              </button>
-            </div>
-
-            {loading ? (
-              <p className="muted">Memuat data pesanan...</p>
-            ) : filteredOrders.length === 0 ? (
-              <div className="empty-orders">
-                <div>▤</div>
-                <b>Belum ada pesanan</b>
-                <p>Pesanan dari database akan muncul di bagian ini.</p>
+                <span>{selectedOrderIds.length} pesanan dipilih</span>
+                <button
+                  type="button"
+                  className="remove-item"
+                  disabled={submitting || selectedOrderIds.length === 0}
+                  onClick={() => {
+                    setPermanentDeleteReason("");
+                    setShowPermanentDeleteModal(true);
+                  }}
+                  style={{ color: "#b91c1c", fontWeight: 700 }}
+                >
+                  {submitting
+                    ? "Memproses..."
+                    : `Hapus permanen (${selectedOrderIds.length})`}
+                </button>
               </div>
-            ) : (
-              <div className="orders-table-wrap">
-                <table className="orders-table">
-                  <thead>
-                    <tr>
-                      <th>
-                        <label
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: 8,
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            aria-label="Pilih semua pesanan yang tampil"
-                            checked={
-                              filteredOrders.filter(
-                                (order) => order.payment_status === "Lunas",
-                              ).length > 0 &&
-                              filteredOrders
-                                .filter(
-                                  (order) => order.payment_status === "Lunas",
-                                )
-                                .every((order) =>
-                                  selectedOrderIds.includes(order.id),
-                                )
-                            }
-                            onChange={(event) =>
-                              toggleAllVisibleOrders(event.target.checked)
-                            }
-                            disabled={
-                              submitting ||
-                              !filteredOrders.some(
-                                (order) => order.payment_status === "Lunas",
-                              )
-                            }
-                          />
-                          PELANGGAN / TIKET
-                        </label>
-                      </th>
-                      <th>BERAT</th>
-                      <th>TOTAL</th>
-                      <th>STATUS CUCIAN</th>
-                      <th>ESTIMASI SELESAI</th>
-                      <th>PEMBAYARAN</th>
-                      <th>AKSI</th>
-                    </tr>
-                  </thead>
 
-                  <tbody>
-                    {filteredOrders.map((order) => (
-                      <tr key={order.id}>
-                        <td>
+              {loading ? (
+                <p className="muted">Memuat data pesanan...</p>
+              ) : filteredOrders.length === 0 ? (
+                <div className="empty-orders">
+                  <div>▤</div>
+                  <b>Belum ada pesanan</b>
+                  <p>Pesanan dari database akan muncul di bagian ini.</p>
+                </div>
+              ) : (
+                <div className="orders-table-wrap">
+                  <table className="orders-table">
+                    <thead>
+                      <tr>
+                        <th>
                           <label
                             style={{
                               display: "inline-flex",
                               alignItems: "center",
                               gap: 8,
-                              marginBottom: 8,
                             }}
                           >
                             <input
                               type="checkbox"
-                              aria-label={`Pilih pesanan ${order.ticket_code ?? order.customer_name ?? order.id}`}
-                              checked={selectedOrderIds.includes(order.id)}
-                              onChange={(event) =>
-                                toggleOrderSelection(
-                                  order.id,
-                                  event.target.checked,
-                                )
-                              }
-                              disabled={
-                                submitting || order.payment_status !== "Lunas"
-                              }
-                            />
-                            Pilih pesanan
-                          </label>
-                          <b>{order.customer_name ?? "Pelanggan"}</b>
-
-                          <small>
-                            {order.ticket_code ?? "Tiket belum diterbitkan"}
-                          </small>
-
-                          <small>{order.customer_phone}</small>
-
-                          <small>{dateFormat(order.created_at)}</small>
-                        </td>
-
-                        <td>{order.weight_kg ?? 0} kg</td>
-
-                        <td>
-                          {order.total_amount == null
-                            ? "Belum dihitung"
-                            : money(Number(order.total_amount))}
-                        </td>
-
-                        <td>
-                          <select
-                            className="status-select"
-                            value={order.status}
-                            disabled={
-                              submitting ||
-                              order.payment_status !== "Lunas" ||
-                              !STATUSES.includes(order.status)
-                            }
-                            onChange={(event) =>
-                              void updateStatus(order.id, event.target.value)
-                            }
-                          >
-                            {STATUSES.map((status) => (
-                              <option key={status} value={status}>
-                                {status}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-
-                        <td>
-                          <div
-                            style={{
-                              display: "grid",
-                              gap: 7,
-                              minWidth: 190,
-                            }}
-                          >
-                            <small style={{ color: "#64748b" }}>
-                              Saat ini:{" "}
-                              {order.estimated_at
-                                ? dateFormat(order.estimated_at)
-                                : "Belum ditentukan"}
-                            </small>
-                            <input
-                              type="date"
-                              aria-label={`Tanggal estimasi selesai ${order.ticket_code ?? order.id}`}
-                              value={
-                                estimateInputs[order.id]?.date ??
-                                toLocalDateInput(order.estimated_at)
+                              aria-label="Pilih semua pesanan yang tampil"
+                              checked={
+                                filteredOrders.filter(
+                                  (order) => order.payment_status === "Lunas",
+                                ).length > 0 &&
+                                filteredOrders
+                                  .filter(
+                                    (order) => order.payment_status === "Lunas",
+                                  )
+                                  .every((order) =>
+                                    selectedOrderIds.includes(order.id),
+                                  )
                               }
                               onChange={(event) =>
-                                changeEstimateInput(
-                                  order.id,
-                                  "date",
-                                  event.target.value,
-                                  order.estimated_at,
-                                )
+                                toggleAllVisibleOrders(event.target.checked)
                               }
-                              disabled={
-                                submitting || order.status === "Dibatalkan"
-                              }
-                              style={{
-                                width: "100%",
-                                minWidth: 0,
-                                boxSizing: "border-box",
-                                padding: "8px",
-                                border: "1px solid #cbd5e1",
-                                borderRadius: 8,
-                                font: "inherit",
-                              }}
-                            />
-                            <input
-                              type="time"
-                              aria-label={`Jam estimasi selesai ${order.ticket_code ?? order.id}`}
-                              value={
-                                estimateInputs[order.id]?.time ??
-                                toLocalTimeInput(order.estimated_at)
-                              }
-                              onChange={(event) =>
-                                changeEstimateInput(
-                                  order.id,
-                                  "time",
-                                  event.target.value,
-                                  order.estimated_at,
-                                )
-                              }
-                              disabled={
-                                submitting || order.status === "Dibatalkan"
-                              }
-                              style={{
-                                width: "100%",
-                                minWidth: 0,
-                                boxSizing: "border-box",
-                                padding: "8px",
-                                border: "1px solid #cbd5e1",
-                                borderRadius: 8,
-                                font: "inherit",
-                              }}
-                            />
-                            <button
-                              type="button"
-                              className="primary"
                               disabled={
                                 submitting ||
-                                order.status === "Dibatalkan" ||
-                                !(
+                                !filteredOrders.some(
+                                  (order) => order.payment_status === "Lunas",
+                                )
+                              }
+                            />
+                            PELANGGAN / TIKET
+                          </label>
+                        </th>
+                        <th>BERAT</th>
+                        <th>TOTAL</th>
+                        <th>STATUS CUCIAN</th>
+                        <th>ESTIMASI SELESAI</th>
+                        <th>PEMBAYARAN</th>
+                        <th>AKSI</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {filteredOrders.map((order) => (
+                        <tr key={order.id}>
+                          <td>
+                            <label
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: 8,
+                                marginBottom: 8,
+                              }}
+                            >
+                              <input
+                                type="checkbox"
+                                aria-label={`Pilih pesanan ${order.ticket_code ?? order.customer_name ?? order.id}`}
+                                checked={selectedOrderIds.includes(order.id)}
+                                onChange={(event) =>
+                                  toggleOrderSelection(
+                                    order.id,
+                                    event.target.checked,
+                                  )
+                                }
+                                disabled={
+                                  submitting || order.payment_status !== "Lunas"
+                                }
+                              />
+                              Pilih pesanan
+                            </label>
+                            <b>{order.customer_name ?? "Pelanggan"}</b>
+
+                            <small>
+                              {order.ticket_code ?? "Tiket belum diterbitkan"}
+                            </small>
+
+                            <small>{order.customer_phone}</small>
+
+                            <small>{dateFormat(order.created_at)}</small>
+                          </td>
+
+                          <td>{order.weight_kg ?? 0} kg</td>
+
+                          <td>
+                            {order.total_amount == null
+                              ? "Belum dihitung"
+                              : money(Number(order.total_amount))}
+                          </td>
+
+                          <td>
+                            <select
+                              className="status-select"
+                              value={order.status}
+                              disabled={
+                                submitting ||
+                                order.payment_status !== "Lunas" ||
+                                !STATUSES.includes(order.status)
+                              }
+                              onChange={(event) =>
+                                void updateStatus(order.id, event.target.value)
+                              }
+                            >
+                              {STATUSES.map((status) => (
+                                <option key={status} value={status}>
+                                  {status}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+
+                          <td>
+                            <div
+                              style={{
+                                display: "grid",
+                                gap: 7,
+                                minWidth: 190,
+                              }}
+                            >
+                              <small style={{ color: "#64748b" }}>
+                                Saat ini:{" "}
+                                {order.estimated_at
+                                  ? dateFormat(order.estimated_at)
+                                  : "Belum ditentukan"}
+                              </small>
+                              <input
+                                type="date"
+                                aria-label={`Tanggal estimasi selesai ${order.ticket_code ?? order.id}`}
+                                value={
                                   estimateInputs[order.id]?.date ??
                                   toLocalDateInput(order.estimated_at)
-                                ) ||
-                                !(
-                                  estimateInputs[order.id]?.time ??
-                                  toLocalTimeInput(order.estimated_at)
-                                )
-                              }
-                              onClick={() =>
-                                void updateEstimatedCompletion(
-                                  order.id,
-                                  order.estimated_at,
-                                )
-                              }
-                              style={{ whiteSpace: "nowrap" }}
-                            >
-                              Simpan estimasi
-                            </button>
-                            {order.estimated_at && (
-                              <button
-                                type="button"
-                                className="secondary"
+                                }
+                                onChange={(event) =>
+                                  changeEstimateInput(
+                                    order.id,
+                                    "date",
+                                    event.target.value,
+                                    order.estimated_at,
+                                  )
+                                }
                                 disabled={
                                   submitting || order.status === "Dibatalkan"
                                 }
-                                onClick={() =>
-                                  void clearEstimatedCompletion(order.id)
+                                style={{
+                                  width: "100%",
+                                  minWidth: 0,
+                                  boxSizing: "border-box",
+                                  padding: "8px",
+                                  border: "1px solid #cbd5e1",
+                                  borderRadius: 8,
+                                  font: "inherit",
+                                }}
+                              />
+                              <input
+                                type="time"
+                                aria-label={`Jam estimasi selesai ${order.ticket_code ?? order.id}`}
+                                value={
+                                  estimateInputs[order.id]?.time ??
+                                  toLocalTimeInput(order.estimated_at)
                                 }
-                              >
-                                Hapus estimasi
-                              </button>
-                            )}
-                          </div>
-                        </td>
-
-                        <td>
-                          <div
-                            style={{
-                              display: "flex",
-                              flexDirection: "column",
-                              gap: "8px",
-                            }}
-                          >
-                            <span
-                              className={`payment-pill ${
-                                order.payment_status === "Lunas"
-                                  ? "paid"
-                                  : "unpaid"
-                              }`}
-                            >
-                              {order.payment_status}
-                            </span>
-
-                            {order.payment_status !== "Lunas" && (
+                                onChange={(event) =>
+                                  changeEstimateInput(
+                                    order.id,
+                                    "time",
+                                    event.target.value,
+                                    order.estimated_at,
+                                  )
+                                }
+                                disabled={
+                                  submitting || order.status === "Dibatalkan"
+                                }
+                                style={{
+                                  width: "100%",
+                                  minWidth: 0,
+                                  boxSizing: "border-box",
+                                  padding: "8px",
+                                  border: "1px solid #cbd5e1",
+                                  borderRadius: 8,
+                                  font: "inherit",
+                                }}
+                              />
                               <button
                                 type="button"
                                 className="primary"
-                                disabled={submitting}
-                                onClick={() =>
-                                  void confirmCashPayment(order.id)
+                                disabled={
+                                  submitting ||
+                                  order.status === "Dibatalkan" ||
+                                  !(
+                                    estimateInputs[order.id]?.date ??
+                                    toLocalDateInput(order.estimated_at)
+                                  ) ||
+                                  !(
+                                    estimateInputs[order.id]?.time ??
+                                    toLocalTimeInput(order.estimated_at)
+                                  )
                                 }
+                                onClick={() =>
+                                  void updateEstimatedCompletion(
+                                    order.id,
+                                    order.estimated_at,
+                                  )
+                                }
+                                style={{ whiteSpace: "nowrap" }}
                               >
-                                {submitting ? "Memproses..." : "Bayar Tunai"}
+                                Simpan estimasi
                               </button>
-                            )}
+                              {order.estimated_at && (
+                                <button
+                                  type="button"
+                                  className="secondary"
+                                  disabled={
+                                    submitting || order.status === "Dibatalkan"
+                                  }
+                                  onClick={() =>
+                                    void clearEstimatedCompletion(order.id)
+                                  }
+                                >
+                                  Hapus estimasi
+                                </button>
+                              )}
+                            </div>
+                          </td>
 
-                            {order.payment_status === "Lunas" && (
-                              <small>Pembayaran: Tunai / Lunas</small>
-                            )}
-                          </div>
-                        </td>
-
-                        <td>
-                          <div
-                            style={{
-                              display: "flex",
-                              flexDirection: "column",
-                              gap: "8px",
-                              alignItems: "flex-start",
-                            }}
-                          >
-                            {order.status !== "Dibatalkan" ? (
-                              <button
-                                type="button"
-                                className="remove-item"
-                                disabled={submitting}
-                                onClick={() => void cancelOrder(order.id)}
-                              >
-                                Batalkan
-                              </button>
-                            ) : (
-                              <span className="payment-pill unpaid">
-                                Dibatalkan
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-
-          {/* VERIFIKASI PEMBAYARAN */}
-
-          <section id="verifikasi-pembayaran" className="staff-section-card">
-            <div className="staff-section-heading">
-              <div>
-                <span className="section-eyebrow">PAYMENT MANAGEMENT</span>
-
-                <h2>Verifikasi pembayaran</h2>
-
-                <p>Periksa bukti transfer sebelum melunasi pesanan.</p>
-              </div>
-
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => void loadPaymentProofs()}
-                disabled={proofLoading}
-              >
-                {proofLoading ? "Memuat..." : "↻ Perbarui"}
-              </button>
-            </div>
-
-            <div className="order-count">
-              {pendingProofCount} bukti menunggu pemeriksaan
-            </div>
-
-            {proofError && (
-              <div className="empty-orders" role="alert">
-                <b>Bukti pembayaran gagal dimuat</b>
-                <p>{proofError}</p>
-                <p>
-                  Periksa izin SELECT pada payment_proofs dan izin membaca objek
-                  pada bucket payment-proofs.
-                </p>
-              </div>
-            )}
-
-            {proofLoading ? (
-              <p className="muted">Memuat bukti pembayaran...</p>
-            ) : paymentProofs.length === 0 ? (
-              <div className="empty-orders">
-                <b>Belum ada bukti pembayaran</b>
-                <p>Bukti transfer pelanggan akan muncul di sini.</p>
-              </div>
-            ) : (
-              <div className="orders-table-wrap">
-                <table className="orders-table">
-                  <thead>
-                    <tr>
-                      <th>PELANGGAN / TIKET</th>
-                      <th>METODE</th>
-                      <th>JUMLAH</th>
-                      <th>BUKTI TRANSFER</th>
-                      <th>STATUS</th>
-                      <th>AKSI</th>
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    {paymentProofs.map((proof) => (
-                      <tr key={proof.id}>
-                        <td>
-                          <b>{proof.customer_name ?? "Pelanggan"}</b>
-
-                          <small>
-                            {proof.ticket_code ?? "Tiket belum diterbitkan"}
-                          </small>
-
-                          <small>{dateFormat(proof.submitted_at)}</small>
-                        </td>
-
-                        <td>
-                          <b>{proof.method_type ?? "-"}</b>
-
-                          <small>{proof.destination_name ?? "-"}</small>
-
-                          <small>{proof.destination_number ?? "-"}</small>
-
-                          {proof.destination_bank && (
-                            <small>{proof.destination_bank}</small>
-                          )}
-                        </td>
-
-                        <td>{money(proof.total_amount ?? 0)}</td>
-
-                        <td>
-                          {proof.image_url ? (
-                            <a
-                              href={proof.image_url}
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              <img
-                                src={proof.image_url}
-                                alt="Bukti transfer pelanggan"
-                                style={{
-                                  width: 110,
-                                  height: 110,
-                                  objectFit: "cover",
-                                  borderRadius: 10,
-                                }}
-                              />
-
-                              <small>Lihat gambar</small>
-                            </a>
-                          ) : (
-                            <small>
-                              Gambar tidak dapat dibuka. Periksa Storage Policy
-                              bucket payment-proofs.
-                            </small>
-                          )}
-                        </td>
-
-                        <td>
-                          <span
-                            className={`payment-pill ${
-                              proof.status === "approved" ? "paid" : "unpaid"
-                            }`}
-                          >
-                            {proof.status === "pending"
-                              ? "Menunggu"
-                              : proof.status === "approved"
-                                ? "Disetujui"
-                                : "Ditolak"}
-                          </span>
-
-                          {proof.rejection_reason && (
-                            <small>Alasan: {proof.rejection_reason}</small>
-                          )}
-                        </td>
-
-                        <td>
-                          {proof.status === "pending" ? (
+                          <td>
                             <div
                               style={{
                                 display: "flex",
                                 flexDirection: "column",
-                                gap: 8,
+                                gap: "8px",
                               }}
                             >
-                              <button
-                                type="button"
-                                className="primary"
-                                disabled={submitting}
-                                onClick={() => void approvePayment(proof.id)}
+                              <span
+                                className={`payment-pill ${
+                                  order.payment_status === "Lunas"
+                                    ? "paid"
+                                    : "unpaid"
+                                }`}
                               >
-                                Setujui
-                              </button>
+                                {order.payment_status}
+                              </span>
 
-                              <button
-                                type="button"
-                                className="remove-item"
-                                disabled={submitting}
-                                onClick={() => void rejectPayment(proof.id)}
-                              >
-                                Tolak
-                              </button>
+                              {order.payment_status !== "Lunas" && (
+                                <button
+                                  type="button"
+                                  className="primary"
+                                  disabled={submitting}
+                                  onClick={() =>
+                                    void confirmCashPayment(order.id)
+                                  }
+                                >
+                                  {submitting ? "Memproses..." : "Bayar Tunai"}
+                                </button>
+                              )}
+
+                              {order.payment_status === "Lunas" && (
+                                <small>Pembayaran: Tunai / Lunas</small>
+                              )}
                             </div>
-                          ) : (
-                            <small>Pemeriksaan selesai</small>
-                          )}
-                        </td>
+                          </td>
+
+                          <td>
+                            <div
+                              style={{
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: "8px",
+                                alignItems: "flex-start",
+                              }}
+                            >
+                              {order.status !== "Dibatalkan" ? (
+                                <button
+                                  type="button"
+                                  className="remove-item"
+                                  disabled={submitting}
+                                  onClick={() => void cancelOrder(order.id)}
+                                >
+                                  Batalkan
+                                </button>
+                              ) : (
+                                <span className="payment-pill unpaid">
+                                  Dibatalkan
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+
+          {activeSection === "verifikasi-pembayaran" && (
+            <section id="verifikasi-pembayaran" className="staff-section-card">
+              <div className="staff-section-heading">
+                <div>
+                  <span className="section-eyebrow">PAYMENT MANAGEMENT</span>
+
+                  <h2>Verifikasi pembayaran</h2>
+
+                  <p>Periksa bukti transfer sebelum melunasi pesanan.</p>
+                </div>
+
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => void loadPaymentProofs()}
+                  disabled={proofLoading}
+                >
+                  {proofLoading ? "Memuat..." : "↻ Perbarui"}
+                </button>
+              </div>
+
+              <div className="order-count">
+                {pendingProofCount} bukti menunggu pemeriksaan
+              </div>
+
+              {proofError && (
+                <div className="empty-orders" role="alert">
+                  <b>Bukti pembayaran gagal dimuat</b>
+                  <p>{proofError}</p>
+                  <p>
+                    Periksa izin SELECT pada payment_proofs dan izin membaca
+                    objek pada bucket payment-proofs.
+                  </p>
+                </div>
+              )}
+
+              {proofLoading ? (
+                <p className="muted">Memuat bukti pembayaran...</p>
+              ) : paymentProofs.length === 0 ? (
+                <div className="empty-orders">
+                  <b>Belum ada bukti pembayaran</b>
+                  <p>Bukti transfer pelanggan akan muncul di sini.</p>
+                </div>
+              ) : (
+                <div className="orders-table-wrap">
+                  <table className="orders-table">
+                    <thead>
+                      <tr>
+                        <th>PELANGGAN / TIKET</th>
+                        <th>METODE</th>
+                        <th>JUMLAH</th>
+                        <th>BUKTI TRANSFER</th>
+                        <th>STATUS</th>
+                        <th>AKSI</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+
+                    <tbody>
+                      {paymentProofs.map((proof) => (
+                        <tr key={proof.id}>
+                          <td>
+                            <b>{proof.customer_name ?? "Pelanggan"}</b>
+
+                            <small>
+                              {proof.ticket_code ?? "Tiket belum diterbitkan"}
+                            </small>
+
+                            <small>{dateFormat(proof.submitted_at)}</small>
+                          </td>
+
+                          <td>
+                            <b>{proof.method_type ?? "-"}</b>
+
+                            <small>{proof.destination_name ?? "-"}</small>
+
+                            <small>{proof.destination_number ?? "-"}</small>
+
+                            {proof.destination_bank && (
+                              <small>{proof.destination_bank}</small>
+                            )}
+                          </td>
+
+                          <td>{money(proof.total_amount ?? 0)}</td>
+
+                          <td>
+                            {proof.image_url ? (
+                              <a
+                                href={proof.image_url}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                <img
+                                  src={proof.image_url}
+                                  alt="Bukti transfer pelanggan"
+                                  style={{
+                                    width: 110,
+                                    height: 110,
+                                    objectFit: "cover",
+                                    borderRadius: 10,
+                                  }}
+                                />
+
+                                <small>Lihat gambar</small>
+                              </a>
+                            ) : (
+                              <small>
+                                Gambar tidak dapat dibuka. Periksa Storage
+                                Policy bucket payment-proofs.
+                              </small>
+                            )}
+                          </td>
+
+                          <td>
+                            <span
+                              className={`payment-pill ${
+                                proof.status === "approved" ? "paid" : "unpaid"
+                              }`}
+                            >
+                              {proof.status === "pending"
+                                ? "Menunggu"
+                                : proof.status === "approved"
+                                  ? "Disetujui"
+                                  : "Ditolak"}
+                            </span>
+
+                            {proof.rejection_reason && (
+                              <small>Alasan: {proof.rejection_reason}</small>
+                            )}
+                          </td>
+
+                          <td>
+                            {proof.status === "pending" ? (
+                              <div
+                                style={{
+                                  display: "flex",
+                                  flexDirection: "column",
+                                  gap: 8,
+                                }}
+                              >
+                                <button
+                                  type="button"
+                                  className="primary"
+                                  disabled={submitting}
+                                  onClick={() => void approvePayment(proof.id)}
+                                >
+                                  Setujui
+                                </button>
+
+                                <button
+                                  type="button"
+                                  className="remove-item"
+                                  disabled={submitting}
+                                  onClick={() => void rejectPayment(proof.id)}
+                                >
+                                  Tolak
+                                </button>
+                              </div>
+                            ) : (
+                              <small>Pemeriksaan selesai</small>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+
+          {activeSection === "pelanggan" && (
+            <section id="pelanggan" className="staff-section-card">
+              <div className="staff-section-heading">
+                <div>
+                  <span className="section-eyebrow">CUSTOMER MANAGEMENT</span>
+
+                  <h2>Data pelanggan</h2>
+
+                  <p>Daftar akun pelanggan yang terdaftar di VANTA.</p>
+                </div>
+
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => void loadCustomers()}
+                  disabled={customerLoading}
+                >
+                  {customerLoading ? "Memuat..." : "↻ Perbarui"}
+                </button>
               </div>
-            )}
-          </section>
 
-          {/* DATA PELANGGAN */}
-
-          <section id="pelanggan" className="staff-section-card">
-            <div className="staff-section-heading">
-              <div>
-                <span className="section-eyebrow">CUSTOMER MANAGEMENT</span>
-
-                <h2>Data pelanggan</h2>
-
-                <p>Daftar akun pelanggan yang terdaftar di VANTA.</p>
+              <div className="order-count">
+                {customers.length} pelanggan terdaftar
               </div>
 
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => void loadCustomers()}
-                disabled={customerLoading}
-              >
-                {customerLoading ? "Memuat..." : "↻ Perbarui"}
-              </button>
-            </div>
+              {customerLoading ? (
+                <p className="muted">Mengambil data pelanggan...</p>
+              ) : customers.length === 0 ? (
+                <div className="empty-orders">
+                  <b>Belum ada pelanggan terdaftar</b>
 
-            <div className="order-count">
-              {customers.length} pelanggan terdaftar
-            </div>
-
-            {customerLoading ? (
-              <p className="muted">Mengambil data pelanggan...</p>
-            ) : customers.length === 0 ? (
-              <div className="empty-orders">
-                <b>Belum ada pelanggan terdaftar</b>
-
-                <p>Data pelanggan akan muncul setelah akun terdaftar.</p>
-              </div>
-            ) : (
-              <div className="orders-table-wrap">
-                <table className="orders-table">
-                  <thead>
-                    <tr>
-                      <th>NAMA PELANGGAN</th>
-                      <th>EMAIL</th>
-                      <th>TANGGAL PENDAFTARAN</th>
-                      <th>AKSES</th>
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    {customers.map((customer) => (
-                      <tr key={customer.user_id}>
-                        <td>
-                          <b>{customer.display_name}</b>
-                        </td>
-
-                        <td>{customer.email}</td>
-
-                        <td>{dateFormat(customer.registered_at)}</td>
-
-                        <td>
-                          <span className="payment-pill paid">Terdaftar</span>
-                        </td>
+                  <p>Data pelanggan akan muncul setelah akun terdaftar.</p>
+                </div>
+              ) : (
+                <div className="orders-table-wrap">
+                  <table className="orders-table">
+                    <thead>
+                      <tr>
+                        <th>NAMA PELANGGAN</th>
+                        <th>EMAIL</th>
+                        <th>TANGGAL PENDAFTARAN</th>
+                        <th>AKSES</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                    </thead>
 
-            <p className="tiny">
-              Staff hanya dapat melihat data pelanggan. Perubahan akun pelanggan
-              hanya dapat dilakukan oleh Admin.
-            </p>
-          </section>
+                    <tbody>
+                      {customers.map((customer) => (
+                        <tr key={customer.user_id}>
+                          <td>
+                            <b>{customer.display_name}</b>
+                          </td>
 
-          <footer className="staff-footer">
-            VANTA · LaundryUNAI
-            <span>Panel operasional petugas · Data Supabase</span>
-          </footer>
+                          <td>{customer.email}</td>
+
+                          <td>{dateFormat(customer.registered_at)}</td>
+
+                          <td>
+                            <span className="payment-pill paid">Terdaftar</span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <p className="tiny">
+                Staff hanya dapat melihat data pelanggan. Perubahan akun
+                pelanggan hanya dapat dilakukan oleh Admin.
+              </p>
+            </section>
+          )}
+
+          {activeSection === "dashboard" && (
+            <footer className="staff-footer">
+              VANTA · LaundryUNAI
+              <span>Panel operasional petugas · Data Supabase</span>
+            </footer>
+          )}
         </section>
       </div>
-
-      {/* Floating shortcut menuju inbox Live Chat Staff/Admin */}
-      <Link
-        href="/staff/chat"
-        aria-label="Buka inbox Live Chat"
-        title="Buka inbox Live Chat"
-        style={{
-          position: "fixed",
-          left: 24,
-          bottom: 24,
-          zIndex: 900,
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 9,
-          padding: "13px 18px",
-          borderRadius: 999,
-          background: "#087f8c",
-          color: "#ffffff",
-          textDecoration: "none",
-          fontSize: 14,
-          fontWeight: 700,
-          boxShadow: "0 8px 28px rgba(8,127,140,.25)",
-        }}
-      >
-        <span aria-hidden="true">◉</span>
-        Inbox Live Chat
-      </Link>
-
       {showPermanentDeleteModal && (
         <div
           role="presentation"
