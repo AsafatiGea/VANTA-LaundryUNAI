@@ -43,9 +43,37 @@ export default function LoginPage() {
         });
 
       if (authError) {
-        throw new Error(
-          "Email atau password salah. Periksa kembali akun Anda.",
-        );
+        const errorCode = authError.code;
+        const errorMessage = authError.message.toLowerCase();
+
+        if (
+          errorCode === "email_not_confirmed" ||
+          errorMessage.includes("email not confirmed")
+        ) {
+          throw new Error(
+            "Email Anda belum dikonfirmasi. Silakan buka email pendaftaran VANTA dan klik tautan konfirmasi terlebih dahulu. Periksa juga folder Spam atau Promosi.",
+          );
+        }
+
+        if (
+          errorCode === "invalid_credentials" ||
+          errorMessage.includes("invalid login credentials")
+        ) {
+          throw new Error(
+            "Email atau password tidak cocok. Periksa kembali alamat email dan password Anda.",
+          );
+        }
+
+        if (
+          errorCode === "too_many_requests" ||
+          errorMessage.includes("rate limit")
+        ) {
+          throw new Error(
+            "Terlalu banyak percobaan login. Silakan tunggu beberapa saat sebelum mencoba kembali.",
+          );
+        }
+
+        throw new Error(`Login gagal: ${authError.message}`);
       }
 
       const user = authData.user;
@@ -60,7 +88,7 @@ export default function LoginPage() {
       if (profileError) {
         await supabase.auth.signOut();
         throw new Error(
-          "Gagal memeriksa hak akses akun. Periksa konfigurasi RLS staff_profiles.",
+          "Login berhasil, tetapi gagal memeriksa hak akses akun. Periksa konfigurasi RLS staff_profiles.",
         );
       }
 
