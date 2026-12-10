@@ -1828,12 +1828,12 @@ export default function AccountPage() {
 
       {/* PAYMENT MODAL */}
       {paymentOrder && (
-        <div className={"vanta-user-inline-25"}>
-          <section className={"vanta-user-inline-26"}>
-            <div className={"vanta-user-inline-27"}>
+        <div className={"vanta-payment-overlay"}>
+          <section className={"vanta-payment-dialog"}>
+            <div className={"vanta-payment-header"}>
               <div>
-                <h2 className={"vanta-user-inline-28"}>Pembayaran Laundry</h2>
-                <p className={"vanta-user-inline-29"}>
+                <h2 className={"vanta-payment-title"}>Pembayaran Laundry</h2>
+                <p className={"vanta-payment-ticket"}>
                   {paymentOrder.ticket_code ?? "Pesanan VANTA"}
                 </p>
               </div>
@@ -1842,17 +1842,17 @@ export default function AccountPage() {
                 type="button"
                 onClick={() => setPaymentOrder(null)}
                 disabled={paymentLoading}
-                className={"vanta-user-inline-30"}
+                className={"vanta-payment-close"}
               >
                 Tutup
               </button>
             </div>
 
-            <div className={"vanta-user-inline-31"}>
-              <span className={"vanta-user-inline-32"}>
+            <div className={"vanta-payment-total"}>
+              <span className={"vanta-payment-total-label"}>
                 Total yang harus dibayar
               </span>
-              <h2 className={"vanta-user-inline-33"}>
+              <h2 className={"vanta-payment-total-value"}>
                 {formatRupiah(Number(paymentOrder.total_amount ?? 0))}
               </h2>
             </div>
@@ -1864,26 +1864,26 @@ export default function AccountPage() {
             ) : paymentMethods.length === 0 ? (
               <p>Belum ada metode pembayaran aktif. Hubungi Staff VANTA.</p>
             ) : (
-              <div className={"vanta-user-inline-34"}>
+              <div className={"vanta-payment-methods"}>
                 {paymentMethods.map((method) => (
                   <button
                     key={method.id}
                     type="button"
                     onClick={() => setSelectedMethod(method)}
                     className={
-                      "vanta-user-inline-35" +
+                      "vanta-payment-method" +
                       " " +
                       (selectedMethod?.id === method.id
-                        ? "vanta-user-inline-35-border-yes"
-                        : "vanta-user-inline-35-border-no") +
+                        ? "vanta-payment-method-border-yes"
+                        : "vanta-payment-method-border-no") +
                       " " +
                       (selectedMethod?.id === method.id
-                        ? "vanta-user-inline-35-background-yes"
-                        : "vanta-user-inline-35-background-no")
+                        ? "vanta-payment-method-background-yes"
+                        : "vanta-payment-method-background-no")
                     }
                   >
                     <strong>{method.display_name}</strong>
-                    <div className={"vanta-user-inline-36"}>
+                    <div className={"vanta-payment-method-detail"}>
                       {method.bank_name && `${method.bank_name} · `}
                       {method.account_number ?? method.method_type}
                     </div>
@@ -1893,8 +1893,10 @@ export default function AccountPage() {
             )}
 
             {selectedMethod && (
-              <div className={"vanta-user-inline-37"}>
-                <h3 className={"vanta-user-inline-38"}>Informasi pembayaran</h3>
+              <div className={"vanta-payment-info"}>
+                <h3 className={"vanta-payment-info-title"}>
+                  Informasi pembayaran
+                </h3>
 
                 <p>
                   <strong>Metode:</strong> {selectedMethod.display_name}
@@ -1920,18 +1922,18 @@ export default function AccountPage() {
                 )}
 
                 {selectedMethod.method_type === "QRIS" && (
-                  <div className={"vanta-user-inline-39"}>
-                    <p className={"vanta-user-inline-40"}>
+                  <div className={"vanta-payment-qris"}>
+                    <p className={"vanta-payment-qris-caption"}>
                       Pindai kode QRIS untuk membayar
                     </p>
                     {selectedMethod.qris_image_url ? (
                       <img
                         src={selectedMethod.qris_image_url}
                         alt={`Kode QRIS ${selectedMethod.display_name}`}
-                        className={"vanta-user-inline-41"}
+                        className={"vanta-payment-qris-image"}
                       />
                     ) : (
-                      <p className={"vanta-user-inline-42"}>
+                      <p className={"vanta-payment-warning"}>
                         Gambar QRIS belum tersedia atau tidak dapat dimuat.
                         Silakan hubungi Staff VANTA.
                       </p>
@@ -1945,7 +1947,7 @@ export default function AccountPage() {
               </div>
             )}
 
-            <div className={"vanta-user-inline-43"}>
+            <div className={"vanta-payment-upload"}>
               <h3>Upload bukti transfer</h3>
 
               <input
@@ -1956,12 +1958,12 @@ export default function AccountPage() {
                 }
               />
 
-              <p className={"vanta-user-inline-44"}>
+              <p className={"vanta-payment-hint"}>
                 Format JPG, PNG, WEBP. Maksimal 5 MB.
               </p>
 
               {proofFile && (
-                <p className={"vanta-user-inline-45"}>
+                <p className={"vanta-payment-file-name"}>
                   File dipilih: {proofFile.name}
                 </p>
               )}
@@ -1971,15 +1973,15 @@ export default function AccountPage() {
               <div
                 role="status"
                 className={
-                  "vanta-user-inline-46" +
+                  "vanta-payment-message" +
                   " " +
                   (paymentMessage.includes("berhasil")
-                    ? "vanta-user-inline-46-background-yes"
-                    : "vanta-user-inline-46-background-no") +
+                    ? "vanta-payment-message-background-yes"
+                    : "vanta-payment-message-background-no") +
                   " " +
                   (paymentMessage.includes("berhasil")
-                    ? "vanta-user-inline-46-color-yes"
-                    : "vanta-user-inline-46-color-no")
+                    ? "vanta-payment-message-color-yes"
+                    : "vanta-payment-message-color-no")
                 }
               >
                 {paymentMessage}
@@ -1996,14 +1998,14 @@ export default function AccountPage() {
                 methodsLoading
               }
               className={
-                "vanta-user-inline-47" +
+                "vanta-payment-submit" +
                 " " +
                 (paymentLoading ||
                 !selectedMethod ||
                 !proofFile ||
                 methodsLoading
-                  ? "vanta-user-inline-47-opacity-yes"
-                  : "vanta-user-inline-47-opacity-no")
+                  ? "vanta-payment-submit-opacity-yes"
+                  : "vanta-payment-submit-opacity-no")
               }
             >
               {paymentLoading ? "Mengirim bukti..." : "Kirim Bukti Pembayaran"}

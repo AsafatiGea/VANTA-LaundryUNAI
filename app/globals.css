@@ -16852,7 +16852,7 @@ body:has(.account-page) {
           font-weight: 750;
           letter-spacing: 0.12em;
         }
-        .account-side-group button {
+        .account-side-group :global(button) {
           width: 100%;
         }
         @media (max-width: 760px) {
@@ -17596,7 +17596,7 @@ body:has(.account-page) {
           font-weight: 750;
           letter-spacing: 0.12em;
         }
-        .account-side-group button {
+        .account-side-group :global(button) {
           width: 100%;
         }
         @media (max-width: 760px) {
@@ -18654,4 +18654,439 @@ body:has(.account-page) {
   color: #77828b;
   font-size: 9px;
   letter-spacing: 0.17em;
+}
+
+
+/* =========================================================
+   VANTA USER — PAYMENT MODAL RESPONSIVE FIX
+   Hanya menargetkan modal pembayaran (.vanta-user-inline-25/26).
+   Modal crop foto dan komponen User lainnya tidak diubah.
+   ========================================================= */
+.vanta-user-inline-25 {
+  position: fixed;
+  inset: 0;
+  z-index: 20000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+  padding: clamp(12px, 3vw, 24px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+  background: rgba(15, 23, 42, 0.72);
+}
+
+.vanta-user-inline-26 {
+  position: relative;
+  flex: 0 1 560px;
+  width: min(100%, 560px);
+  min-width: 0;
+  max-width: 560px;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: clamp(16px, 3vw, 24px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+  border-radius: 16px;
+  background: #fff;
+  color: #24313a;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+}
+
+.vanta-user-inline-26 > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.vanta-user-inline-26 button,
+.vanta-user-inline-26 input,
+.vanta-user-inline-26 select,
+.vanta-user-inline-26 textarea {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.vanta-user-inline-34 {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.vanta-user-inline-35 {
+  min-width: 0;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.vanta-user-inline-37 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.vanta-user-inline-41 {
+  display: block;
+  max-width: min(100%, 300px);
+  height: auto;
+  margin-right: auto;
+  margin-left: auto;
+  object-fit: contain;
+}
+
+@media (max-width: 560px) {
+  .vanta-user-inline-25 {
+    align-items: flex-start;
+    padding: 12px;
+  }
+
+  .vanta-user-inline-26 {
+    flex: 0 1 auto;
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100dvh - 24px);
+    padding: 16px;
+    border-radius: 14px;
+  }
+
+  .vanta-user-inline-27 {
+    align-items: flex-start;
+  }
+
+  .vanta-user-inline-63 {
+    flex-wrap: wrap;
+  }
+
+  .vanta-user-inline-63 button {
+    flex: 1 1 120px;
+  }
+}
+
+
+/* =========================================================
+   VANTA — PAYMENT MODAL
+   Dedicated class names: isolated from cropper and other UI.
+   ========================================================= */
+.vanta-payment-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  overflow-y: auto;
+  background: rgba(15, 23, 42, 0.68);
+  box-sizing: border-box;
+}
+
+.vanta-payment-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: min(100%, 560px);
+  max-height: calc(100dvh - 48px);
+  min-width: 0;
+  margin: auto;
+  padding: 26px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  box-sizing: border-box;
+  border: 1px solid #e7edf1;
+  border-radius: 20px;
+  background: #ffffff;
+  color: #24313a;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.24);
+}
+
+.vanta-payment-dialog > * {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.vanta-payment-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+}
+
+.vanta-payment-title {
+  margin: 0;
+  color: #17212b;
+  font-size: 21px;
+  line-height: 1.3;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+
+.vanta-payment-ticket {
+  margin: 5px 0 0;
+  color: #718096;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.vanta-payment-close {
+  flex: 0 0 auto;
+  min-width: 72px;
+  border: 1px solid #dce4e9;
+  border-radius: 9px;
+  padding: 9px 13px;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.vanta-payment-total {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+  padding: 17px 18px;
+  border: 1px solid #ccece7;
+  border-radius: 13px;
+  background: #f0fdfa;
+}
+
+.vanta-payment-total-label {
+  color: #64748b;
+  font-size: 13px;
+}
+
+.vanta-payment-total-value {
+  margin: 0;
+  color: #0f766e;
+  font-size: 25px;
+  line-height: 1.2;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.vanta-payment-dialog h3 {
+  margin: 2px 0 0;
+  color: #24313a;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.vanta-payment-methods {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+.vanta-payment-method {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 13px 14px;
+  border: 1px solid #dbe3e8;
+  border-radius: 11px;
+  background: #ffffff;
+  color: #24313a;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.vanta-payment-method-border-yes {
+  border-color: #0d9292;
+  box-shadow: 0 0 0 2px rgba(13, 146, 146, 0.12);
+}
+
+.vanta-payment-method-border-no {
+  border-color: #dbe3e8;
+}
+
+.vanta-payment-method-background-yes {
+  background: #f0fdfa;
+}
+
+.vanta-payment-method-background-no {
+  background: #ffffff;
+}
+
+.vanta-payment-method-detail {
+  color: #0d9292;
+  font-size: 13px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.vanta-payment-info {
+  width: 100%;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid #dbe2e8;
+  border-radius: 12px;
+  background: #fbfdfe;
+  overflow-wrap: anywhere;
+}
+
+.vanta-payment-info p {
+  margin: 8px 0 0;
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.vanta-payment-info-title {
+  margin: 0 0 10px !important;
+  color: #24313a !important;
+  font-size: 14px !important;
+  font-weight: 750;
+}
+
+.vanta-payment-qris {
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+  text-align: center;
+}
+
+.vanta-payment-qris-caption {
+  margin: 0 0 12px !important;
+  color: #64748b !important;
+  font-size: 13px !important;
+}
+
+.vanta-payment-qris-image {
+  display: block;
+  width: min(100%, 260px);
+  max-height: 300px;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 8px;
+  object-fit: contain;
+  background: #ffffff;
+}
+
+.vanta-payment-warning {
+  color: #b45309 !important;
+}
+
+.vanta-payment-upload {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: 100%;
+  margin-top: 2px;
+}
+
+.vanta-payment-upload h3 {
+  margin: 0;
+}
+
+.vanta-payment-upload input[type="file"] {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 12px;
+  box-sizing: border-box;
+}
+
+.vanta-payment-hint,
+.vanta-payment-file-name {
+  margin: 0;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.vanta-payment-message {
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.vanta-payment-message-background-yes {
+  background: #f0fdf4;
+}
+
+.vanta-payment-message-background-no {
+  background: #fff7ed;
+}
+
+.vanta-payment-message-color-yes {
+  color: #166534;
+}
+
+.vanta-payment-message-color-no {
+  color: #9a3412;
+}
+
+.vanta-payment-submit {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 2px;
+  padding: 13px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: #0f766e;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.vanta-payment-submit-opacity-yes {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.vanta-payment-submit-opacity-no {
+  opacity: 1;
+}
+
+@media (max-width: 560px) {
+  .vanta-payment-overlay {
+    align-items: flex-start;
+    padding: 12px;
+  }
+
+  .vanta-payment-dialog {
+    width: 100%;
+    max-height: calc(100dvh - 24px);
+    gap: 15px;
+    padding: 18px;
+    border-radius: 16px;
+  }
+
+  .vanta-payment-title {
+    font-size: 19px;
+  }
+
+  .vanta-payment-total-value {
+    font-size: 23px;
+  }
+
+  .vanta-payment-methods {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vanta-payment-header {
+    gap: 10px;
+  }
 }
