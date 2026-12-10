@@ -592,7 +592,7 @@ export default function Staff() {
         };
 
         const trackResult = await channel.track(identity);
-        if (trackResult.status !== "ok") {
+        if (trackResult !== "ok") {
           console.error(
             "Gagal mengirim status online Staff VANTA:",
             trackResult,
