@@ -130,6 +130,8 @@ export default function Staff() {
   const [message, setMessage] = useState("");
 
   const [orders, setOrders] = useState<Order[]>([]);
+  // Ticket yang sudah memiliki ulasan pelanggan tidak boleh diedit lagi oleh Staff.
+  const [ratedOrderIds, setRatedOrderIds] = useState<string[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
 
@@ -275,7 +277,37 @@ export default function Staff() {
       if (servicesResult.error) throw servicesResult.error;
       if (itemsResult.error) throw itemsResult.error;
 
-      setOrders((ordersResult.data ?? []) as Order[]);
+      const loadedOrders = (ordersResult.data ?? []) as Order[];
+
+      // Gunakan tabel customer_ratings yang sudah dipakai pelanggan.
+      // Tidak membuat tabel atau menyimpan rating baru dari sisi Staff.
+      if (loadedOrders.length > 0) {
+        const { data: ratingRows, error: ratingError } = await supabase
+          .from("customer_ratings")
+          .select("ticket_id")
+          .in(
+            "ticket_id",
+            loadedOrders.map((order) => order.id),
+          );
+
+        if (ratingError) {
+          console.error("Gagal memeriksa ulasan pelanggan:", ratingError);
+          // Fail-safe: bila status ulasan tidak dapat diperiksa, kunci edit
+          // agar Staff tidak mengubah pesanan yang mungkin sudah diulas.
+          setRatedOrderIds(loadedOrders.map((order) => order.id));
+          setMessage(
+            "Ulasan pelanggan belum dapat diperiksa. Pengeditan pesanan dikunci sementara demi keamanan data.",
+          );
+        } else {
+          setRatedOrderIds([
+            ...new Set((ratingRows ?? []).map((row) => row.ticket_id)),
+          ]);
+        }
+      } else {
+        setRatedOrderIds([]);
+      }
+
+      setOrders(loadedOrders);
       setServices((servicesResult.data ?? []) as Service[]);
       setCatalog((itemsResult.data ?? []) as CatalogItem[]);
 
@@ -848,6 +880,13 @@ export default function Staff() {
 
     const order = orders.find((entry) => entry.id === id);
 
+    if (ratedOrderIds.includes(id)) {
+      setMessage(
+        "Pesanan sudah diberi ulasan oleh pelanggan. Status cucian tidak dapat diubah lagi.",
+      );
+      return;
+    }
+
     if (!order || order.payment_status !== "Lunas") {
       setMessage("Status hanya dapat diperbarui setelah pembayaran lunas.");
       return;
@@ -921,6 +960,13 @@ export default function Staff() {
       return;
     }
 
+    if (ratedOrderIds.includes(id)) {
+      setMessage(
+        "Pesanan sudah diberi ulasan oleh pelanggan. Estimasi selesai tidak dapat diubah lagi.",
+      );
+      return;
+    }
+
     if (order.status === "Dibatalkan") {
       setMessage("Estimasi tidak dapat diubah untuk pesanan yang dibatalkan.");
       return;
@@ -991,6 +1037,13 @@ export default function Staff() {
 
     const order = orders.find((entry) => entry.id === id);
     if (!order) return;
+
+    if (ratedOrderIds.includes(id)) {
+      setMessage(
+        "Pesanan sudah diberi ulasan oleh pelanggan. Estimasi selesai tidak dapat diubah lagi.",
+      );
+      return;
+    }
 
     if (order.status === "Dibatalkan") {
       setMessage("Estimasi tidak dapat diubah untuk pesanan yang dibatalkan.");
@@ -2092,6 +2145,7 @@ export default function Staff() {
                               value={order.status}
                               disabled={
                                 submitting ||
+                                ratedOrderIds.includes(order.id) ||
                                 order.payment_status !== "Lunas" ||
                                 !STATUSES.includes(order.status)
                               }
@@ -2105,6 +2159,14 @@ export default function Staff() {
                                 </option>
                               ))}
                             </select>
+                            {ratedOrderIds.includes(order.id) && (
+                              <small
+                                className="muted"
+                                style={{ display: "block", marginTop: 6 }}
+                              >
+                                Sudah diulas pelanggan — terkunci
+                              </small>
+                            )}
                           </td>
 
                           <td>
@@ -2131,7 +2193,9 @@ export default function Staff() {
                                   )
                                 }
                                 disabled={
-                                  submitting || order.status === "Dibatalkan"
+                                  submitting ||
+                                  order.status === "Dibatalkan" ||
+                                  ratedOrderIds.includes(order.id)
                                 }
                                 className={"vanta-staff-inline-6"}
                               />
@@ -2151,7 +2215,9 @@ export default function Staff() {
                                   )
                                 }
                                 disabled={
-                                  submitting || order.status === "Dibatalkan"
+                                  submitting ||
+                                  order.status === "Dibatalkan" ||
+                                  ratedOrderIds.includes(order.id)
                                 }
                                 className={"vanta-staff-inline-7"}
                               />
@@ -2163,6 +2229,7 @@ export default function Staff() {
                                 disabled={
                                   submitting ||
                                   order.status === "Dibatalkan" ||
+                                  ratedOrderIds.includes(order.id) ||
                                   !(
                                     estimateInputs[order.id]?.date ??
                                     toLocalDateInput(order.estimated_at)
@@ -2186,7 +2253,9 @@ export default function Staff() {
                                   type="button"
                                   className="secondary"
                                   disabled={
-                                    submitting || order.status === "Dibatalkan"
+                                    submitting ||
+                                    order.status === "Dibatalkan" ||
+                                    ratedOrderIds.includes(order.id)
                                   }
                                   onClick={() =>
                                     void clearEstimatedCompletion(order.id)

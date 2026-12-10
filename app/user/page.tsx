@@ -81,6 +81,11 @@ type OrderQuote = {
   note: string | null;
 };
 
+type CustomerOrderRating = {
+  rating: number;
+  comment: string | null;
+};
+
 const FILTERS: FilterStatus[] = [
   "Semua",
   "Menunggu Pembayaran",
@@ -187,6 +192,14 @@ export default function AccountPage() {
   const [acknowledgingOrderId, setAcknowledgingOrderId] = useState<
     string | null
   >(null);
+  const [orderRatings, setOrderRatings] = useState<
+    Record<string, CustomerOrderRating>
+  >({});
+  const [reviewingOrderId, setReviewingOrderId] = useState<string | null>(null);
+  const [draftRating, setDraftRating] = useState(5);
+  const [draftReview, setDraftReview] = useState("");
+  const [savingRating, setSavingRating] = useState(false);
+  const [ratingError, setRatingError] = useState("");
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
@@ -291,7 +304,31 @@ export default function AccountPage() {
     setOrders(rows);
     if (rows.length === 0) {
       setOrderQuotes({});
+      setOrderRatings({});
       return;
+    }
+
+    // Baca rating yang sudah ada agar pelanggan tidak diminta mengulas ulang.
+    const { data: ratingRows, error: ratingError } = await supabase
+      .from("customer_ratings")
+      .select("ticket_id,rating,comment")
+      .in(
+        "ticket_id",
+        rows.map((order) => order.id),
+      )
+      .eq("user_id", userId);
+
+    if (ratingError) {
+      console.error("Gagal memuat rating pesanan:", ratingError);
+    } else {
+      const ratingMap: Record<string, CustomerOrderRating> = {};
+      (ratingRows ?? []).forEach((row) => {
+        ratingMap[row.ticket_id] = {
+          rating: Number(row.rating),
+          comment: row.comment ?? null,
+        };
+      });
+      setOrderRatings(ratingMap);
     }
     const latest: Record<string, OrderQuote> = {};
     for (let index = 0; index < rows.length; index += 500) {
@@ -603,6 +640,46 @@ export default function AccountPage() {
 
   function latestProof(ticketId: string) {
     return proofs.find((proof) => proof.ticket_id === ticketId);
+  }
+
+  async function submitOrderRating(ticketId: string) {
+    if (!supabase || savingRating) return;
+    if (draftRating < 1 || draftRating > 5) {
+      setRatingError("Pilih rating antara 1 sampai 5 bintang.");
+      return;
+    }
+    if (draftReview.trim().length > 1000) {
+      setRatingError("Komentar maksimal 1000 karakter.");
+      return;
+    }
+
+    setSavingRating(true);
+    setRatingError("");
+    try {
+      const { error } = await supabase.rpc("customer_rate_order", {
+        p_ticket_id: ticketId,
+        p_rating: draftRating,
+        p_comment: draftReview.trim() || null,
+      });
+      if (error) throw error;
+
+      setOrderRatings((current) => ({
+        ...current,
+        [ticketId]: {
+          rating: draftRating,
+          comment: draftReview.trim() || null,
+        },
+      }));
+      setReviewingOrderId(null);
+      setDraftReview("");
+      setDraftRating(5);
+    } catch (error) {
+      setRatingError(
+        error instanceof Error ? error.message : "Ulasan gagal disimpan.",
+      );
+    } finally {
+      setSavingRating(false);
+    }
   }
 
   function toggleHistorySelection(ticketId: string, checked: boolean) {
@@ -1570,6 +1647,206 @@ export default function AccountPage() {
                                 ? "Bukti Ditolak"
                                 : order.payment_status}
                           </span>
+
+                          {order.status === "Diambil" && (
+                            <div style={{ marginTop: 10, width: "100%" }}>
+                              {orderRatings[order.id] ? (
+                                <div
+                                  style={{
+                                    padding: "10px 12px",
+                                    border: "1px solid #dcebe2",
+                                    borderRadius: 10,
+                                    background: "#f4faf6",
+                                  }}
+                                >
+                                  <strong
+                                    style={{ color: "#27845f", fontSize: 12 }}
+                                  >
+                                    ✓ Pesanan selesai dan sudah diulas
+                                  </strong>
+                                  <div
+                                    aria-label={`Rating ${orderRatings[order.id].rating} dari 5`}
+                                    style={{
+                                      color: "#c28b25",
+                                      letterSpacing: 2,
+                                      marginTop: 4,
+                                    }}
+                                  >
+                                    {"★".repeat(orderRatings[order.id].rating)}
+                                    {"☆".repeat(
+                                      5 - orderRatings[order.id].rating,
+                                    )}
+                                  </div>
+                                  {orderRatings[order.id].comment && (
+                                    <small
+                                      style={{
+                                        display: "block",
+                                        marginTop: 4,
+                                        color: "#52636d",
+                                        whiteSpace: "normal",
+                                      }}
+                                    >
+                                      {orderRatings[order.id].comment}
+                                    </small>
+                                  )}
+                                </div>
+                              ) : reviewingOrderId === order.id ? (
+                                <div
+                                  style={{
+                                    padding: 12,
+                                    border: "1px solid #dce5e8",
+                                    borderRadius: 10,
+                                    background: "#f8fafb",
+                                  }}
+                                >
+                                  <strong
+                                    style={{
+                                      display: "block",
+                                      fontSize: 13,
+                                      marginBottom: 5,
+                                    }}
+                                  >
+                                    Konfirmasi pesanan selesai
+                                  </strong>
+                                  <small
+                                    style={{
+                                      display: "block",
+                                      color: "#687783",
+                                      marginBottom: 8,
+                                    }}
+                                  >
+                                    Pastikan cucian sudah Anda terima, lalu
+                                    berikan penilaian.
+                                  </small>
+                                  <label
+                                    htmlFor={`rating-${order.id}`}
+                                    style={{
+                                      display: "block",
+                                      fontSize: 12,
+                                      fontWeight: 700,
+                                      marginBottom: 5,
+                                    }}
+                                  >
+                                    Rating
+                                  </label>
+                                  <select
+                                    id={`rating-${order.id}`}
+                                    value={draftRating}
+                                    onChange={(event) =>
+                                      setDraftRating(Number(event.target.value))
+                                    }
+                                    style={{
+                                      width: "100%",
+                                      minHeight: 38,
+                                      padding: "7px 9px",
+                                      border: "1px solid #d8e1e5",
+                                      borderRadius: 8,
+                                      background: "#fff",
+                                      marginBottom: 8,
+                                    }}
+                                  >
+                                    <option value={5}>
+                                      ★★★★★ — Sangat puas
+                                    </option>
+                                    <option value={4}>★★★★☆ — Puas</option>
+                                    <option value={3}>★★★☆☆ — Cukup</option>
+                                    <option value={2}>
+                                      ★★☆☆☆ — Kurang puas
+                                    </option>
+                                    <option value={1}>
+                                      ★☆☆☆☆ — Tidak puas
+                                    </option>
+                                  </select>
+                                  <label
+                                    htmlFor={`review-${order.id}`}
+                                    style={{
+                                      display: "block",
+                                      fontSize: 12,
+                                      fontWeight: 700,
+                                      marginBottom: 5,
+                                    }}
+                                  >
+                                    Ulasan (opsional)
+                                  </label>
+                                  <textarea
+                                    id={`review-${order.id}`}
+                                    value={draftReview}
+                                    onChange={(event) =>
+                                      setDraftReview(event.target.value)
+                                    }
+                                    maxLength={1000}
+                                    rows={3}
+                                    placeholder="Ceritakan pengalaman Anda..."
+                                    style={{
+                                      width: "100%",
+                                      padding: 9,
+                                      border: "1px solid #d8e1e5",
+                                      borderRadius: 8,
+                                      resize: "vertical",
+                                      background: "#fff",
+                                    }}
+                                  />
+                                  {ratingError && (
+                                    <small
+                                      role="alert"
+                                      style={{
+                                        display: "block",
+                                        color: "#c74747",
+                                        marginTop: 6,
+                                      }}
+                                    >
+                                      {ratingError}
+                                    </small>
+                                  )}
+                                  <div
+                                    style={{
+                                      display: "flex",
+                                      gap: 8,
+                                      marginTop: 9,
+                                      flexWrap: "wrap",
+                                    }}
+                                  >
+                                    <button
+                                      type="button"
+                                      className="account-scan-button"
+                                      onClick={() =>
+                                        void submitOrderRating(order.id)
+                                      }
+                                      disabled={savingRating}
+                                    >
+                                      {savingRating
+                                        ? "Menyimpan..."
+                                        : "Konfirmasi & Kirim Ulasan"}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="account-show-more-button"
+                                      onClick={() => {
+                                        setReviewingOrderId(null);
+                                        setRatingError("");
+                                      }}
+                                      disabled={savingRating}
+                                    >
+                                      Batal
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="account-scan-button"
+                                  onClick={() => {
+                                    setReviewingOrderId(order.id);
+                                    setDraftRating(5);
+                                    setDraftReview("");
+                                    setRatingError("");
+                                  }}
+                                >
+                                  Konfirmasi Pesanan Selesai & Beri Rating
+                                </button>
+                              )}
+                            </div>
+                          )}
 
                           {proof?.status === "pending" && (
                             <small className={"vanta-user-inline-17"}>
