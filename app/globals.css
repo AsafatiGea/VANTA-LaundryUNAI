@@ -16852,7 +16852,7 @@ body:has(.account-page) {
           font-weight: 750;
           letter-spacing: 0.12em;
         }
-        .account-side-group :global(button) {
+        .account-side-group button {
           width: 100%;
         }
         @media (max-width: 760px) {
@@ -17596,7 +17596,7 @@ body:has(.account-page) {
           font-weight: 750;
           letter-spacing: 0.12em;
         }
-        .account-side-group :global(button) {
+        .account-side-group button {
           width: 100%;
         }
         @media (max-width: 760px) {

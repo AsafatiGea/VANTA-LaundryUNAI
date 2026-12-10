@@ -288,6 +288,7 @@ export type Database = {
           delivery_notes: string | null;
           delivery_status: string;
           delivery_window_start: string | null;
+          received_at: string | null;
           pickup_address: string | null;
           pickup_notes: string | null;
           pickup_status: string;
@@ -303,6 +304,7 @@ export type Database = {
           delivery_notes?: string | null;
           delivery_status?: string;
           delivery_window_start?: string | null;
+          received_at?: string | null;
           pickup_address?: string | null;
           pickup_notes?: string | null;
           pickup_status?: string;
@@ -317,6 +319,7 @@ export type Database = {
           delivery_notes?: string | null;
           delivery_status?: string;
           delivery_window_start?: string | null;
+          received_at?: string | null;
           pickup_address?: string | null;
           pickup_notes?: string | null;
           pickup_status?: string;
@@ -858,6 +861,10 @@ export type Database = {
           id: string;
           note: string | null;
           payment_status: string;
+          request_review_status: string | null;
+          review_rejection_reason: string | null;
+          reviewed_at: string | null;
+          rejection_acknowledged_at: string | null;
           service_code: string | null;
           status: string;
           subtotal: number;
@@ -886,6 +893,10 @@ export type Database = {
           id?: string;
           note?: string | null;
           payment_status?: string;
+          request_review_status?: string | null;
+          review_rejection_reason?: string | null;
+          reviewed_at?: string | null;
+          rejection_acknowledged_at?: string | null;
           service_code?: string | null;
           status?: string;
           subtotal?: number;
@@ -913,6 +924,10 @@ export type Database = {
           id?: string;
           note?: string | null;
           payment_status?: string;
+          request_review_status?: string | null;
+          review_rejection_reason?: string | null;
+          reviewed_at?: string | null;
+          rejection_acknowledged_at?: string | null;
           service_code?: string | null;
           status?: string;
           subtotal?: number;
@@ -1100,8 +1115,47 @@ export type Database = {
         };
         Returns: string;
       };
+      customer_acknowledge_rejection: {
+        Args: { p_ticket_id: string };
+        Returns: undefined;
+      };
       customer_hide_ticket_from_history: {
         Args: { p_ticket_id: string };
+        Returns: undefined;
+      };
+      staff_finalize_laundry_review: {
+        Args: {
+          p_note?: string | null;
+          p_quote_note?: string | null;
+          p_service_code: string;
+          p_ticket_id: string;
+          p_weight_kg: number;
+        };
+        Returns: number;
+      };
+      staff_mark_laundry_received: {
+        Args: { p_ticket_id: string };
+        Returns: undefined;
+      };
+      staff_reject_laundry_request: {
+        Args: { p_reason: string; p_ticket_id: string };
+        Returns: undefined;
+      };
+      staff_submit_reviewed_order_quote: {
+        Args: { p_amount: number; p_note?: string | null; p_ticket_id: string };
+        Returns: undefined;
+      };
+      staff_update_order_review: {
+        Args: {
+          p_note?: string | null;
+          p_service_code: string;
+          p_ticket_id: string;
+          p_weight_kg: number;
+        };
+        Returns: number;
+      };
+      staff_update_request_items: {
+        Args: { p_items: Json; p_ticket_id: string };
         Returns: undefined;
       };
       is_vanta_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
@@ -1169,8 +1223,8 @@ export type Database = {
       };
       staff_schedule_fulfillment: {
         Args: {
-          p_delivery_window_start?: string;
-          p_pickup_window_start?: string;
+          p_delivery_window_start?: string | null;
+          p_pickup_window_start?: string | null;
           p_ticket_id: string;
         };
         Returns: undefined;
@@ -1192,7 +1246,7 @@ export type Database = {
         Args: {
           p_delivery_status: string;
           p_pickup_status: string;
-          p_staff_notes?: string;
+          p_staff_notes?: string | null;
           p_ticket_id: string;
         };
         Returns: undefined;

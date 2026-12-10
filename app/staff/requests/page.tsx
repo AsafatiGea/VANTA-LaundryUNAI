@@ -92,9 +92,15 @@ export default function StaffRequestsPanel() {
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [itemCatalog, setItemCatalog] = useState<CatalogItem[]>([]);
-  const [itemQuantities, setItemQuantities] = useState<Record<string, number>>({});
-  const [newItemCodes, setNewItemCodes] = useState<Record<string, string[]>>({});
-  const [selectedCatalogItem, setSelectedCatalogItem] = useState<Record<string, string>>({});
+  const [itemQuantities, setItemQuantities] = useState<Record<string, number>>(
+    {},
+  );
+  const [newItemCodes, setNewItemCodes] = useState<Record<string, string[]>>(
+    {},
+  );
+  const [selectedCatalogItem, setSelectedCatalogItem] = useState<
+    Record<string, string>
+  >({});
   const [jobs, setJobs] = useState<Record<string, Fulfillment>>({});
   const [weights, setWeights] = useState<Record<string, string>>({});
   const [serviceCodes, setServiceCodes] = useState<Record<string, string>>({});
@@ -165,7 +171,8 @@ export default function StaffRequestsPanel() {
         .eq("active", true)
         .order("item_name"),
     ]);
-    for (const result of [t, q, f, s, catalog]) if (result.error) throw result.error;
+    for (const result of [t, q, f, s, catalog])
+      if (result.error) throw result.error;
     const ticketRows = (t.data ?? []) as Ticket[];
     setTickets(ticketRows);
     setQuotes((q.data ?? []) as Quote[]);
@@ -173,14 +180,16 @@ export default function StaffRequestsPanel() {
     setItemCatalog((catalog.data ?? []) as CatalogItem[]);
     setItemQuantities((old) => {
       const next = { ...old };
-      ticketRows.forEach((ticket) => (ticket.ticket_items ?? []).forEach((item) => {
-        if (next[item.id] === undefined) next[item.id] = item.quantity;
-      }));
+      ticketRows.forEach((ticket) =>
+        (ticket.ticket_items ?? []).forEach((item) => {
+          if (next[item.id] === undefined) next[item.id] = item.quantity;
+        }),
+      );
       return next;
     });
     const jobMap: Record<string, Fulfillment> = {};
     (f.data ?? []).forEach((x) => {
-      jobMap[x.ticket_id] = x as Fulfillment;
+      jobMap[x.ticket_id] = x;
     });
     setJobs(jobMap);
     setWeights((old) => {
@@ -421,16 +430,27 @@ export default function StaffRequestsPanel() {
       let reviewWasFinalized = false;
       const existingItems = ticket.ticket_items ?? [];
       const addedCodes = newItemCodes[id] ?? [];
-      const itemChanges = existingItems.some((item) => Number(itemQuantities[item.id] ?? item.quantity) !== item.quantity) || addedCodes.length > 0;
+      const itemChanges =
+        existingItems.some(
+          (item) =>
+            Number(itemQuantities[item.id] ?? item.quantity) !== item.quantity,
+        ) || addedCodes.length > 0;
       if (itemChanges) {
         const itemPayload = [
-          ...existingItems.map((item) => ({ id: item.id, quantity: Number(itemQuantities[item.id] ?? item.quantity), notes: item.notes })),
+          ...existingItems.map((item) => ({
+            id: item.id,
+            quantity: Number(itemQuantities[item.id] ?? item.quantity),
+            notes: item.notes,
+          })),
           ...addedCodes.map((item_code) => ({ item_code, quantity: 1 })),
         ];
-        const { error: itemError } = await supabase.rpc("staff_update_request_items", {
-          p_ticket_id: id,
-          p_items: itemPayload,
-        });
+        const { error: itemError } = await supabase.rpc(
+          "staff_update_request_items",
+          {
+            p_ticket_id: id,
+            p_items: itemPayload,
+          },
+        );
         if (itemError) throw itemError;
       }
 
@@ -460,7 +480,10 @@ export default function StaffRequestsPanel() {
           );
         }
         reviewWasFinalized = true;
-      } else if (review === "approved" && (weightChanged || serviceChanged || itemChanges)) {
+      } else if (
+        review === "approved" &&
+        (weightChanged || serviceChanged || itemChanges)
+      ) {
         if (!Number.isFinite(weight) || weight <= 0)
           throw new Error("Masukkan berat aktual lebih dari 0 kg.");
         if (!service) throw new Error("Pilih layanan untuk pesanan ini.");
@@ -509,10 +532,10 @@ export default function StaffRequestsPanel() {
               p_ticket_id: id,
               p_pickup_window_start: pickupTime
                 ? new Date(pickupTime).toISOString()
-                : current.pickup_window_start,
+                : (current.pickup_window_start ?? null),
               p_delivery_window_start: deliveryTime
                 ? new Date(deliveryTime).toISOString()
-                : current.delivery_window_start,
+                : (current.delivery_window_start ?? null),
             },
           );
           if (scheduleError) throw scheduleError;
@@ -578,18 +601,12 @@ export default function StaffRequestsPanel() {
         </button>
       </div>
       {error && (
-        <p
-          role="alert"
-          className={"vanta-requests-inline-1"}
-        >
+        <p role="alert" className={"vanta-requests-inline-1"}>
           {error}
         </p>
       )}
       {notice && (
-        <p
-          role="status"
-          className={"vanta-requests-inline-2"}
-        >
+        <p role="status" className={"vanta-requests-inline-2"}>
           {notice}
         </p>
       )}
@@ -605,20 +622,11 @@ export default function StaffRequestsPanel() {
           const pending = review === "pending_review";
           const items = ticket.ticket_items ?? [];
           return (
-            <article
-              key={ticket.id}
-              className={"vanta-requests-inline-3"}
-            >
-              <div
-                className={"vanta-requests-inline-4"}
-              >
+            <article key={ticket.id} className={"vanta-requests-inline-3"}>
+              <div className={"vanta-requests-inline-4"}>
                 <div className={"vanta-requests-inline-5"}>
-                  <div
-                    className={"vanta-requests-inline-6"}
-                  >
-                    <span
-                      className={"vanta-requests-inline-7"}
-                    >
+                  <div className={"vanta-requests-inline-6"}>
+                    <span className={"vanta-requests-inline-7"}>
                       #{requestNumbers[ticket.id]}
                     </span>
                     <h2 className={"vanta-requests-inline-8"}>
@@ -635,11 +643,13 @@ export default function StaffRequestsPanel() {
                     {money(Number(ticket.total_amount ?? 0))}
                   </small>
                 </div>
-                <div
-                  className={"vanta-requests-inline-11"}
-                >
-                  <strong data-review={review}
-                    className={"vanta-requests-inline-12" + ' vanta-requests-inline-12-status'}
+                <div className={"vanta-requests-inline-11"}>
+                  <strong
+                    data-review={review}
+                    className={
+                      "vanta-requests-inline-12" +
+                      " vanta-requests-inline-12-status"
+                    }
                   >
                     {review === "approved"
                       ? "✓ Disetujui"
@@ -664,9 +674,7 @@ export default function StaffRequestsPanel() {
               </div>
               {editing[ticket.id] && (
                 <>
-                  <div
-                    className={"vanta-requests-inline-14"}
-                  >
+                  <div className={"vanta-requests-inline-14"}>
                     <button
                       type="button"
                       disabled={busyId === ticket.id}
@@ -676,40 +684,36 @@ export default function StaffRequestsPanel() {
                       {busyId === ticket.id ? "Menyimpan…" : "Simpan Perubahan"}
                     </button>
                   </div>
-                  <section
-                    className={"vanta-requests-inline-16"}
-                  >
+                  <section className={"vanta-requests-inline-16"}>
                     <h3 className={"vanta-requests-inline-17"}>
                       Rincian barang dari pelanggan
                     </h3>
                     {items.length ? (
                       <div className={"vanta-requests-inline-18"}>
-                        <table
-                          className={"vanta-requests-inline-19"}
-                        >
+                        <table className={"vanta-requests-inline-19"}>
                           <thead>
                             <tr>
-                              <th className={"vanta-requests-inline-20"}>Nama barang</th>
-                              <th className={"vanta-requests-inline-21"}>Jumlah</th>
-                              <th className={"vanta-requests-inline-22"}>Subtotal</th>
+                              <th className={"vanta-requests-inline-20"}>
+                                Nama barang
+                              </th>
+                              <th className={"vanta-requests-inline-21"}>
+                                Jumlah
+                              </th>
+                              <th className={"vanta-requests-inline-22"}>
+                                Subtotal
+                              </th>
                             </tr>
                           </thead>
                           <tbody>
                             {items.map((item, i) => (
                               <tr key={`${ticket.id}-${i}`}>
-                                <td
-                                  className={"vanta-requests-inline-23"}
-                                >
+                                <td className={"vanta-requests-inline-23"}>
                                   {item.item_name || "Barang"}
                                 </td>
-                                <td
-                                  className={"vanta-requests-inline-24"}
-                                >
+                                <td className={"vanta-requests-inline-24"}>
                                   {item.quantity}
                                 </td>
-                                <td
-                                  className={"vanta-requests-inline-25"}
-                                >
+                                <td className={"vanta-requests-inline-25"}>
                                   {item.line_total == null
                                     ? "-"
                                     : money(Number(item.line_total))}
@@ -726,39 +730,142 @@ export default function StaffRequestsPanel() {
                       </p>
                     )}
                   </section>
-                  <section
-                    className={"vanta-requests-inline-27"}
-                  >
-                    <h3 className={"vanta-requests-inline-28"}>Penyesuaian rincian barang oleh Staff</h3>
+                  <section className={"vanta-requests-inline-27"}>
+                    <h3 className={"vanta-requests-inline-28"}>
+                      Penyesuaian rincian barang oleh Staff
+                    </h3>
                     <p className={"vanta-requests-inline-29"}>
-                      Rincian barang dari pelanggan di atas tetap ditampilkan. Bagian ini hanya untuk menyesuaikan jumlah barang yang diterima atau menambahkan barang dari katalog database.
+                      Rincian barang dari pelanggan di atas tetap ditampilkan.
+                      Bagian ini hanya untuk menyesuaikan jumlah barang yang
+                      diterima atau menambahkan barang dari katalog database.
                     </p>
                     {items.map((item) => (
                       <div key={item.id} className={"vanta-requests-inline-30"}>
-                        <div><b>{item.item_name || "Barang"}</b>{item.variant ? <small className={"vanta-requests-inline-31"}>{item.variant}</small> : null}<small className={"vanta-requests-inline-32"}>Harga satuan: {item.unit_price == null ? "-" : money(Number(item.unit_price))}</small></div>
-                        <label className={"vanta-requests-inline-33"}>Jumlah
-                          <input type="number" min="1" step="1" disabled={!editing[ticket.id]} value={itemQuantities[item.id] ?? item.quantity} onChange={(e) => setItemQuantities((old) => ({ ...old, [item.id]: Number(e.target.value) }))} className={"vanta-requests-inline-34"} />
+                        <div>
+                          <b>{item.item_name || "Barang"}</b>
+                          {item.variant ? (
+                            <small className={"vanta-requests-inline-31"}>
+                              {item.variant}
+                            </small>
+                          ) : null}
+                          <small className={"vanta-requests-inline-32"}>
+                            Harga satuan:{" "}
+                            {item.unit_price == null
+                              ? "-"
+                              : money(Number(item.unit_price))}
+                          </small>
+                        </div>
+                        <label className={"vanta-requests-inline-33"}>
+                          Jumlah
+                          <input
+                            type="number"
+                            min="1"
+                            step="1"
+                            disabled={!editing[ticket.id]}
+                            value={itemQuantities[item.id] ?? item.quantity}
+                            onChange={(e) =>
+                              setItemQuantities((old) => ({
+                                ...old,
+                                [item.id]: Number(e.target.value),
+                              }))
+                            }
+                            className={"vanta-requests-inline-34"}
+                          />
                         </label>
                       </div>
                     ))}
                     <div className={"vanta-requests-inline-35"}>
-                      <select disabled={!editing[ticket.id]} value={selectedCatalogItem[ticket.id] ?? ""} onChange={(e) => setSelectedCatalogItem((old) => ({ ...old, [ticket.id]: e.target.value }))} className={"vanta-requests-inline-36"}>
+                      <select
+                        disabled={!editing[ticket.id]}
+                        value={selectedCatalogItem[ticket.id] ?? ""}
+                        onChange={(e) =>
+                          setSelectedCatalogItem((old) => ({
+                            ...old,
+                            [ticket.id]: e.target.value,
+                          }))
+                        }
+                        className={"vanta-requests-inline-36"}
+                      >
                         <option value="">Pilih barang dari katalog</option>
-                        {itemCatalog.map((catalogItem) => <option key={catalogItem.item_code} value={catalogItem.item_code}>{catalogItem.item_name}{catalogItem.variant ? ` - ${catalogItem.variant}` : ""} · {money(Number(catalogItem.price))}</option>)}
+                        {itemCatalog.map((catalogItem) => (
+                          <option
+                            key={catalogItem.item_code}
+                            value={catalogItem.item_code}
+                          >
+                            {catalogItem.item_name}
+                            {catalogItem.variant
+                              ? ` - ${catalogItem.variant}`
+                              : ""}{" "}
+                            · {money(Number(catalogItem.price))}
+                          </option>
+                        ))}
                       </select>
-                      <button type="button" disabled={!editing[ticket.id] || !selectedCatalogItem[ticket.id]} onClick={() => { const code = selectedCatalogItem[ticket.id]; if (!code) return; setNewItemCodes((old) => ({ ...old, [ticket.id]: [...(old[ticket.id] ?? []), code] })); setSelectedCatalogItem((old) => ({ ...old, [ticket.id]: "" })); }} className={"vanta-requests-inline-37"}>Tambah barang</button>
+                      <button
+                        type="button"
+                        disabled={
+                          !editing[ticket.id] || !selectedCatalogItem[ticket.id]
+                        }
+                        onClick={() => {
+                          const code = selectedCatalogItem[ticket.id];
+                          if (!code) return;
+                          setNewItemCodes((old) => ({
+                            ...old,
+                            [ticket.id]: [...(old[ticket.id] ?? []), code],
+                          }));
+                          setSelectedCatalogItem((old) => ({
+                            ...old,
+                            [ticket.id]: "",
+                          }));
+                        }}
+                        className={"vanta-requests-inline-37"}
+                      >
+                        Tambah barang
+                      </button>
                     </div>
-                    {(newItemCodes[ticket.id] ?? []).length > 0 && <div className={"vanta-requests-inline-38"}><small>Barang yang akan ditambahkan:</small>{(newItemCodes[ticket.id] ?? []).map((code, index) => { const catalogItem = itemCatalog.find((x) => x.item_code === code); return <div key={`${code}-${index}`} className={"vanta-requests-inline-39"}><span>{catalogItem ? `${catalogItem.item_name}${catalogItem.variant ? ` - ${catalogItem.variant}` : ""}` : code} · 1</span><button type="button" disabled={!editing[ticket.id]} onClick={() => setNewItemCodes((old) => ({ ...old, [ticket.id]: (old[ticket.id] ?? []).filter((_, i) => i !== index) }))} className={"vanta-requests-inline-40"}>Batalkan</button></div>; })}</div>}
+                    {(newItemCodes[ticket.id] ?? []).length > 0 && (
+                      <div className={"vanta-requests-inline-38"}>
+                        <small>Barang yang akan ditambahkan:</small>
+                        {(newItemCodes[ticket.id] ?? []).map((code, index) => {
+                          const catalogItem = itemCatalog.find(
+                            (x) => x.item_code === code,
+                          );
+                          return (
+                            <div
+                              key={`${code}-${index}`}
+                              className={"vanta-requests-inline-39"}
+                            >
+                              <span>
+                                {catalogItem
+                                  ? `${catalogItem.item_name}${catalogItem.variant ? ` - ${catalogItem.variant}` : ""}`
+                                  : code}{" "}
+                                · 1
+                              </span>
+                              <button
+                                type="button"
+                                disabled={!editing[ticket.id]}
+                                onClick={() =>
+                                  setNewItemCodes((old) => ({
+                                    ...old,
+                                    [ticket.id]: (old[ticket.id] ?? []).filter(
+                                      (_, i) => i !== index,
+                                    ),
+                                  }))
+                                }
+                                className={"vanta-requests-inline-40"}
+                              >
+                                Batalkan
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </section>
-                  <section
-                    className={"vanta-requests-inline-41"}
-                  >
+                  <section className={"vanta-requests-inline-41"}>
                     <h3 className={"vanta-requests-inline-42"}>
                       Informasi layanan dan harga
                     </h3>
-                    <div
-                      className={"vanta-requests-inline-43"}
-                    >
+                    <div className={"vanta-requests-inline-43"}>
                       <div>
                         <small>Layanan dipilih</small>
                         <div>
@@ -815,9 +922,7 @@ export default function StaffRequestsPanel() {
                     )}
                   </section>
                   {pending && (
-                    <section
-                      className={"vanta-requests-inline-45"}
-                    >
+                    <section className={"vanta-requests-inline-45"}>
                       <h3 className={"vanta-requests-inline-46"}>
                         Pemeriksaan dan keputusan permintaan
                       </h3>
@@ -826,9 +931,7 @@ export default function StaffRequestsPanel() {
                         pelanggan ditampilkan apa adanya dan tidak diubah pada
                         tahap ini.
                       </p>
-                      <div
-                        className={"vanta-requests-inline-48"}
-                      >
+                      <div className={"vanta-requests-inline-48"}>
                         <label>
                           Berat aktual (kg)
                           <input
@@ -888,9 +991,7 @@ export default function StaffRequestsPanel() {
                           className={"vanta-requests-inline-52"}
                         />
                       </label>
-                      <div
-                        className={"vanta-requests-inline-53"}
-                      >
+                      <div className={"vanta-requests-inline-53"}>
                         <button
                           type="button"
                           disabled={busyId === ticket.id || !editing[ticket.id]}
@@ -932,16 +1033,12 @@ export default function StaffRequestsPanel() {
                     </section>
                   )}
                   {review === "rejected" && ticket.review_rejection_reason && (
-                    <p
-                      className={"vanta-requests-inline-58"}
-                    >
+                    <p className={"vanta-requests-inline-58"}>
                       Alasan penolakan: {ticket.review_rejection_reason}
                     </p>
                   )}
                   {review === "approved" && (
-                    <section
-                      className={"vanta-requests-inline-59"}
-                    >
+                    <section className={"vanta-requests-inline-59"}>
                       <h3 className={"vanta-requests-inline-60"}>
                         Kirim penawaran harga
                       </h3>
@@ -951,9 +1048,7 @@ export default function StaffRequestsPanel() {
                       </p>
                       {quote?.status !== "accepted" && (
                         <>
-                          <div
-                            className={"vanta-requests-inline-61"}
-                          >
+                          <div className={"vanta-requests-inline-61"}>
                             <label>
                               Total harga
                               <input
@@ -1005,9 +1100,7 @@ export default function StaffRequestsPanel() {
                       )}
                     </section>
                   )}
-                  <section
-                    className={"vanta-requests-inline-65"}
-                  >
+                  <section className={"vanta-requests-inline-65"}>
                     <h3 className={"vanta-requests-inline-66"}>
                       Penyerahan dan pengembalian cucian
                     </h3>
@@ -1049,9 +1142,7 @@ export default function StaffRequestsPanel() {
                             Tandai Cucian Diterima
                           </button>
                         )}
-                        <div
-                          className={"vanta-requests-inline-67"}
-                        >
+                        <div className={"vanta-requests-inline-67"}>
                           <label>
                             Jadwal jemput
                             <input

@@ -633,19 +633,29 @@ export default function AccountPage() {
 
     setDeletingHistory(true);
     setErrorMessage("");
+    const hiddenTicketIds: string[] = [];
     try {
-      const { error } = await supabase.rpc("customer_hide_own_ticket_history", {
-        p_ticket_ids: uniqueIds,
-      });
-      if (error) throw error;
+      for (const ticketId of uniqueIds) {
+        const { error } = await supabase.rpc(
+          "customer_hide_ticket_from_history",
+          { p_ticket_id: ticketId },
+        );
+        if (error) throw error;
+        hiddenTicketIds.push(ticketId);
+      }
 
       setOrders((current) =>
-        current.filter((order) => !uniqueIds.includes(order.id)),
+        current.filter((order) => !hiddenTicketIds.includes(order.id)),
       );
       setSelectedHistoryIds([]);
       setHistorySelectionMode(false);
       setShowAllOrders(false);
     } catch (error) {
+      if (hiddenTicketIds.length > 0) {
+        setOrders((current) =>
+          current.filter((order) => !hiddenTicketIds.includes(order.id)),
+        );
+      }
       console.error("Gagal menyembunyikan riwayat pesanan:", error);
       setErrorMessage(
         error instanceof Error

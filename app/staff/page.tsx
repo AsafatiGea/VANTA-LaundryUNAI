@@ -591,11 +591,11 @@ export default function Staff() {
           displayName: staffName || "Staff VANTA",
         };
 
-        const { error: trackError } = await channel.track(identity);
-        if (trackError) {
+        const trackResult = await channel.track(identity);
+        if (trackResult.status !== "ok") {
           console.error(
             "Gagal mengirim status online Staff VANTA:",
-            trackError,
+            trackResult,
           );
         }
       });
