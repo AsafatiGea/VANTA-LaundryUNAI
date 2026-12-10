@@ -15,7 +15,8 @@ import {
 import type { Json } from "@/lib/database.types";
 import { configured, supabase } from "@/lib/supabase";
 import UnreadBadge from "@/components/UnreadBadge";
-import ChatInbox from "@/components/chat/ChatInbox";
+import FloatingChatWidget from "@/components/chat/FloatingChatWidget";
+import NotificationBell from "@/components/NotificationBell";
 import { BrowserQRCodeReader } from "@zxing/browser";
 
 type OrderStatus =
@@ -40,6 +41,9 @@ type Order = {
   status: string;
   payment_status: string;
   total_amount: number | null;
+  request_review_status: string | null;
+  review_rejection_reason: string | null;
+  rejection_acknowledged_at: string | null;
 };
 
 type Customer = {
@@ -69,7 +73,13 @@ type PaymentProof = {
   rejection_reason: string | null;
   submitted_at: string;
 };
-type OrderQuote = { ticket_id: string; status: string; version: number };
+type OrderQuote = {
+  ticket_id: string;
+  status: string;
+  version: number;
+  amount: number;
+  note: string | null;
+};
 
 const FILTERS: FilterStatus[] = [
   "Semua",
@@ -159,6 +169,24 @@ export default function AccountPage() {
   );
   const [activeFilter, setActiveFilter] = useState<FilterStatus>("Semua");
   const [search, setSearch] = useState("");
+  const [filterMenuOpen, setFilterMenuOpen] = useState(false);
+  const [showAllOrders, setShowAllOrders] = useState(false);
+  const [historySelectionMode, setHistorySelectionMode] = useState(false);
+  const [selectedHistoryIds, setSelectedHistoryIds] = useState<string[]>([]);
+  const [deletingHistory, setDeletingHistory] = useState(false);
+  const [chartStartDate, setChartStartDate] = useState(() => {
+    const date = new Date();
+    date.setDate(date.getDate() - 29);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  });
+  const [chartEndDate, setChartEndDate] = useState(() => {
+    const date = new Date();
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  });
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const [acknowledgingOrderId, setAcknowledgingOrderId] = useState<
+    string | null
+  >(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
@@ -171,6 +199,7 @@ export default function AccountPage() {
     | "track-ticket"
     | "live-chat"
   >("overview");
+  const [requestedTicketCode, setRequestedTicketCode] = useState("");
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(true);
   const [darkMode, setDarkMode] = useState(false);
@@ -184,11 +213,17 @@ export default function AccountPage() {
 
   // Buka tab tertentu dari tautan internal, misalnya /user?tab=create-order.
   useEffect(() => {
-    const requestedTab = new URLSearchParams(window.location.search).get("tab");
+    const params = new URLSearchParams(window.location.search);
+    const requestedTab = params.get("tab");
+    const ticketCode = (params.get("ticket") ?? "").trim().toUpperCase();
+
     if (requestedTab === "create-order") {
       setActiveTab("create-order");
     } else if (requestedTab === "track-ticket") {
       setActiveTab("track-ticket");
+      if (/^VNT-[A-Z0-9]{5,10}$/.test(ticketCode)) {
+        setRequestedTicketCode(ticketCode);
+      }
     } else if (requestedTab === "live-chat") {
       setActiveTab("live-chat");
     }
@@ -229,82 +264,48 @@ export default function AccountPage() {
   const [paymentLoading, setPaymentLoading] = useState(false);
   const [paymentMessage, setPaymentMessage] = useState("");
   const [methodsLoading, setMethodsLoading] = useState(false);
-  const [hidingOrderId, setHidingOrderId] = useState<string | null>(null);
-
-  async function hideOrderFromHistory(order: Order) {
-    if (!supabase || !customer?.id || hidingOrderId) return;
-
-    const canHide = order.status === "Selesai" || order.status === "Diambil";
-    if (!canHide) return;
-
-    const confirmed = window.confirm(
-      `Sembunyikan riwayat pesanan ${order.ticket_code ?? "ini"} dari dashboard Anda? Data transaksi tetap tersimpan dan tidak dapat dilihat lagi dari riwayat akun Anda.`,
-    );
-    if (!confirmed) return;
-
-    setHidingOrderId(order.id);
-    setErrorMessage("");
-
-    try {
-      const { error } = await supabase.rpc(
-        "customer_hide_ticket_from_history",
-        {
-          p_ticket_id: order.id,
-        },
-      );
-      if (error) throw error;
-
-      setOrders((current) => current.filter((item) => item.id !== order.id));
-      setOrderQuotes((current) => {
-        const next = { ...current };
-        delete next[order.id];
-        return next;
-      });
-    } catch (error) {
-      console.error("Gagal menyembunyikan riwayat pesanan:", error);
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "Riwayat pesanan gagal disembunyikan. Silakan coba lagi.",
-      );
-    } finally {
-      setHidingOrderId(null);
-    }
-  }
 
   async function loadOrders(userId: string) {
     if (!supabase) return;
 
-    const { data, error } = await supabase
-      .from("tickets")
-      .select(
-        "id,ticket_code,service_code,created_at,estimated_at,status,payment_status,total_amount",
-      )
-      .eq("user_id", userId)
-      .is("deleted_at", null)
-      .order("created_at", { ascending: false });
+    // Ambil seluruh halaman data, bukan hanya batas default Supabase (umumnya 1.000 baris).
+    const pageSize = 1000;
+    const rows: Order[] = [];
+    for (let from = 0; ; from += pageSize) {
+      const { data, error } = await supabase
+        .from("tickets")
+        .select(
+          "id,ticket_code,service_code,created_at,estimated_at,status,payment_status,total_amount,request_review_status,review_rejection_reason,rejection_acknowledged_at",
+        )
+        .eq("user_id", userId)
+        .is("deleted_at", null)
+        .is("customer_hidden_at", null)
+        .order("created_at", { ascending: false })
+        .range(from, from + pageSize - 1);
 
-    if (error) throw error;
-
-    const rows = (data ?? []) as Order[];
+      if (error) throw error;
+      const page = (data ?? []) as Order[];
+      rows.push(...page);
+      if (page.length < pageSize) break;
+    }
     setOrders(rows);
     if (rows.length === 0) {
       setOrderQuotes({});
       return;
     }
-    const { data: quoteRows, error: quoteError } = await supabase
-      .from("order_quotes")
-      .select("ticket_id,status,version")
-      .in(
-        "ticket_id",
-        rows.map((order) => order.id),
-      )
-      .order("version", { ascending: false });
-    if (quoteError) throw quoteError;
     const latest: Record<string, OrderQuote> = {};
-    (quoteRows ?? []).forEach((quote) => {
-      if (!latest[quote.ticket_id]) latest[quote.ticket_id] = quote;
-    });
+    for (let index = 0; index < rows.length; index += 500) {
+      const ticketIds = rows.slice(index, index + 500).map((order) => order.id);
+      const { data: quoteRows, error: quoteError } = await supabase
+        .from("order_quotes")
+        .select("ticket_id,status,version,amount,note")
+        .in("ticket_id", ticketIds)
+        .order("version", { ascending: false });
+      if (quoteError) throw quoteError;
+      (quoteRows ?? []).forEach((quote) => {
+        if (!latest[quote.ticket_id]) latest[quote.ticket_id] = quote;
+      });
+    }
     setOrderQuotes(latest);
   }
 
@@ -495,10 +496,13 @@ export default function AccountPage() {
     };
   }, [router]);
 
+  // Semua pesanan tetap terlihat; pesanan ditolak ditandai dan rincian dapat dibuka.
+  const visibleOrders = orders;
+
   const filteredOrders = useMemo(() => {
     const keyword = search.trim().toLowerCase();
 
-    return orders.filter((order) => {
+    return visibleOrders.filter((order) => {
       const matchesFilter =
         activeFilter === "Semua" || order.status === activeFilter;
 
@@ -509,27 +513,186 @@ export default function AccountPage() {
         matchesFilter && (code.includes(keyword) || service.includes(keyword))
       );
     });
-  }, [orders, activeFilter, search]);
+  }, [visibleOrders, activeFilter, search]);
 
-  const totalOrders = orders.length;
+  // Semua angka statistik mengikuti rentang tanggal analisis yang dipilih.
+  // Perbandingan YYYY-MM-DD menghindari pergeseran tanggal akibat UTC.
+  const chartRangeOrders = useMemo(() => {
+    if (!chartStartDate || !chartEndDate || chartStartDate > chartEndDate) {
+      return [];
+    }
 
-  const activeOrders = orders.filter(
-    (order) =>
-      order.status === "Menunggu Pembayaran" ||
-      order.status === "Diterima" ||
-      order.status === "Diproses",
+    return visibleOrders.filter((order) => {
+      const created = new Date(order.created_at);
+      if (Number.isNaN(created.getTime())) return false;
+      const localOrderDate = `${created.getFullYear()}-${String(created.getMonth() + 1).padStart(2, "0")}-${String(created.getDate()).padStart(2, "0")}`;
+      return localOrderDate >= chartStartDate && localOrderDate <= chartEndDate;
+    });
+  }, [visibleOrders, chartStartDate, chartEndDate]);
+
+  const totalOrders = chartRangeOrders.length;
+  const rejectedOrders = chartRangeOrders.filter(
+    (order) => order.request_review_status === "rejected",
   ).length;
-
-  const completedOrders = orders.filter(
+  const acceptedOrders = chartRangeOrders.filter(
+    (order) => order.request_review_status === "approved",
+  ).length;
+  const completedOrders = chartRangeOrders.filter(
     (order) => order.status === "Selesai" || order.status === "Diambil",
   ).length;
 
-  const totalSpending = orders
+  const chartData = useMemo(() => {
+    // Rentang tanggal inklusif: seluruh pesanan dalam rentang dihitung,
+    // termasuk permintaan yang ditolak Staff.
+    const start = new Date(`${chartStartDate}T00:00:00`);
+    const end = new Date(`${chartEndDate}T00:00:00`);
+    if (
+      Number.isNaN(start.getTime()) ||
+      Number.isNaN(end.getTime()) ||
+      start > end
+    ) {
+      return [];
+    }
+
+    const dayCount =
+      Math.floor((end.getTime() - start.getTime()) / 86400000) + 1;
+    const buckets = Array.from({ length: dayCount }, (_, index) => {
+      const date = new Date(start);
+      date.setDate(start.getDate() + index);
+      return { start: date, total: 0, accepted: 0, rejected: 0, completed: 0 };
+    });
+
+    for (const order of chartRangeOrders) {
+      const created = new Date(order.created_at);
+      if (Number.isNaN(created.getTime())) continue;
+      const orderDay = new Date(
+        created.getFullYear(),
+        created.getMonth(),
+        created.getDate(),
+      );
+      const index = Math.floor(
+        (orderDay.getTime() - start.getTime()) / 86400000,
+      );
+      if (index < 0 || index >= buckets.length) continue;
+
+      const bucket = buckets[index];
+      bucket.total += 1;
+      if (order.request_review_status === "approved") bucket.accepted += 1;
+      if (order.request_review_status === "rejected") bucket.rejected += 1;
+      if (order.status === "Selesai" || order.status === "Diambil")
+        bucket.completed += 1;
+    }
+
+    return buckets.map((bucket) => ({
+      ...bucket,
+      label: bucket.start.toLocaleDateString("id-ID", {
+        day: "numeric",
+        month: "short",
+      }),
+    }));
+  }, [chartRangeOrders, chartStartDate, chartEndDate]);
+
+  const chartMax = Math.max(1, ...chartData.map((item) => item.total));
+  const chartWidth = Math.max(720, chartData.length * 24);
+  const chartHeight = 190;
+  const chartSlot = chartWidth / Math.max(1, chartData.length);
+
+  const totalSpending = visibleOrders
     .filter((order) => order.payment_status === "Lunas")
     .reduce((total, order) => total + Number(order.total_amount ?? 0), 0);
 
   function latestProof(ticketId: string) {
     return proofs.find((proof) => proof.ticket_id === ticketId);
+  }
+
+  function toggleHistorySelection(ticketId: string, checked: boolean) {
+    setSelectedHistoryIds((current) =>
+      checked
+        ? [...new Set([...current, ticketId])]
+        : current.filter((id) => id !== ticketId),
+    );
+  }
+
+  async function hideCustomerHistory(ticketIds: string[]) {
+    if (!supabase || deletingHistory) return;
+    const uniqueIds = [...new Set(ticketIds)].filter((id) =>
+      orders.some((order) => order.id === id),
+    );
+    if (uniqueIds.length === 0) {
+      setErrorMessage("Pilih minimal satu riwayat pesanan.");
+      return;
+    }
+
+    const isAll = uniqueIds.length === orders.length;
+    const confirmed = window.confirm(
+      isAll
+        ? `Sembunyikan seluruh ${uniqueIds.length} riwayat pesanan dari akun Anda? Data transaksi tetap tersimpan dan tetap dapat dilihat Staff.`
+        : `Sembunyikan ${uniqueIds.length} riwayat pesanan terpilih dari akun Anda? Data transaksi tetap tersimpan dan tetap dapat dilihat Staff.`,
+    );
+    if (!confirmed) return;
+
+    setDeletingHistory(true);
+    setErrorMessage("");
+    try {
+      const { error } = await supabase.rpc("customer_hide_own_ticket_history", {
+        p_ticket_ids: uniqueIds,
+      });
+      if (error) throw error;
+
+      setOrders((current) =>
+        current.filter((order) => !uniqueIds.includes(order.id)),
+      );
+      setSelectedHistoryIds([]);
+      setHistorySelectionMode(false);
+      setShowAllOrders(false);
+    } catch (error) {
+      console.error("Gagal menyembunyikan riwayat pesanan:", error);
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Riwayat pesanan gagal disembunyikan. Silakan coba lagi.",
+      );
+    } finally {
+      setDeletingHistory(false);
+    }
+  }
+
+  async function acknowledgeRejectedRequest(order: Order) {
+    if (!supabase || acknowledgingOrderId) return;
+    if (order.request_review_status !== "rejected") return;
+    if (order.rejection_acknowledged_at) return;
+
+    const confirmed = window.confirm(
+      "Konfirmasi bahwa Anda memahami penolakan ini? Permintaan akan ditutup dari daftar aktif Staff. Jika masih ingin menggunakan layanan, silakan buat pesanan baru.",
+    );
+    if (!confirmed) return;
+
+    setAcknowledgingOrderId(order.id);
+    setErrorMessage("");
+    try {
+      const { error } = await supabase.rpc("customer_acknowledge_rejection", {
+        p_ticket_id: order.id,
+      });
+      if (error) throw error;
+
+      const acknowledgedAt = new Date().toISOString();
+      setOrders((current) =>
+        current.map((item) =>
+          item.id === order.id
+            ? { ...item, rejection_acknowledged_at: acknowledgedAt }
+            : item,
+        ),
+      );
+    } catch (error) {
+      console.error("Gagal mengonfirmasi penolakan:", error);
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Konfirmasi penolakan gagal. Silakan coba lagi.",
+      );
+    } finally {
+      setAcknowledgingOrderId(null);
+    }
   }
 
   async function openPayment(order: Order) {
@@ -716,14 +879,26 @@ export default function AccountPage() {
 
   return (
     <main className="account-page">
+      <FloatingChatWidget />
       <header className="account-header">
-        <Link href="/user" className="account-brand">
-          <span className="account-brand-icon">V</span>
-          <span>
-            <strong>VANTA</strong>
-            <small>LAUNDRYUNAI</small>
-          </span>
-        </Link>
+        <div className="account-brand">
+          <button
+            type="button"
+            className="account-brand-avatar-button"
+            onClick={() => {
+              setActiveTab("settings");
+              setMobileMenuOpen(false);
+            }}
+            aria-label="Buka pengaturan profil"
+            title="Ubah foto dan profil"
+          >
+            <Avatar customer={customer} className="account-brand-avatar" />
+          </button>
+          <Link href="/user" className="account-brand-copy">
+            <strong>{customer?.name?.trim() || "Pelanggan VANTA"}</strong>
+            <small>PROFIL PELANGGAN</small>
+          </Link>
+        </div>
 
         <div className="account-header-context">
           <span>VANTA / PELANGGAN</span>
@@ -744,6 +919,10 @@ export default function AccountPage() {
           </strong>
         </div>
         <div className="vanta-mobile-actions">
+          <NotificationBell
+            role="customer"
+            onNavigate={(target) => setActiveTab(target as "notifications")}
+          />
           <button
             type="button"
             className="vanta-theme-toggle"
@@ -784,13 +963,6 @@ export default function AccountPage() {
           id="vanta-user-sidebar"
           className={`account-sidebar${mobileMenuOpen ? " is-open" : ""}`}
         >
-          <div className="account-profile">
-            <Avatar customer={customer} className="account-profile-avatar" />
-            <strong>{customer?.name ?? "Pelanggan VANTA"}</strong>
-            <span>{customer?.email ?? "-"}</span>
-            <span className="account-member">MEMBER PELANGGAN</span>
-          </div>
-
           <nav className="account-side-menu" aria-label="Navigasi pelanggan">
             <div className="account-side-group">
               <span className="account-side-group-title">MENU UTAMA</span>
@@ -845,34 +1017,6 @@ export default function AccountPage() {
                 }}
               >
                 <span>⌕</span> Lacak Tiket
-              </button>
-            </div>
-
-            <div className="account-side-group">
-              <span className="account-side-group-title">KOMUNIKASI</span>
-              <button
-                type="button"
-                className={activeTab === "notifications" ? "active" : ""}
-                onClick={() => {
-                  setActiveTab("notifications");
-                  if (window.matchMedia("(max-width: 760px)").matches) {
-                    setMobileMenuOpen(false);
-                  }
-                }}
-              >
-                <span>♧</span> Notifikasi <UnreadBadge kind="notifications" />
-              </button>
-              <button
-                type="button"
-                className={activeTab === "live-chat" ? "active" : ""}
-                onClick={() => {
-                  setActiveTab("live-chat");
-                  if (window.matchMedia("(max-width: 760px)").matches) {
-                    setMobileMenuOpen(false);
-                  }
-                }}
-              >
-                <span>✉</span> Live Chat <UnreadBadge kind="chat" />
               </button>
             </div>
 
@@ -975,28 +1119,202 @@ export default function AccountPage() {
           )}
 
           {activeTab === "overview" && (
-            <div className="account-stats">
-              <div className="account-stat-card">
-                <div className="account-stat-icon teal">▤</div>
-                <span>Total Pesanan</span>
-                <strong>{totalOrders}</strong>
-                <small>Seluruh transaksi</small>
+            <>
+              <div className="account-stats account-stats-four">
+                <div className="account-stat-card">
+                  <div className="account-stat-icon teal">▤</div>
+                  <span>Total Pesanan</span>
+                  <strong>{totalOrders}</strong>
+                  <small>Seluruh transaksi tercatat</small>
+                </div>
+                <div className="account-stat-card">
+                  <div className="account-stat-icon red">×</div>
+                  <span>Ditolak</span>
+                  <strong>{rejectedOrders}</strong>
+                  <small>Permintaan ditolak Staff</small>
+                </div>
+                <div className="account-stat-card">
+                  <div className="account-stat-icon blue">✓</div>
+                  <span>Diterima</span>
+                  <strong>{acceptedOrders}</strong>
+                  <small>Disetujui Staff</small>
+                </div>
+                <div className="account-stat-card">
+                  <div className="account-stat-icon green">✓</div>
+                  <span>Selesai</span>
+                  <strong>{completedOrders}</strong>
+                  <small>Selesai atau sudah diambil</small>
+                </div>
               </div>
 
-              <div className="account-stat-card">
-                <div className="account-stat-icon orange">◷</div>
-                <span>Sedang Diproses</span>
-                <strong>{activeOrders}</strong>
-                <small>Pesanan aktif</small>
-              </div>
-
-              <div className="account-stat-card">
-                <div className="account-stat-icon green">✓</div>
-                <span>Selesai</span>
-                <strong>{completedOrders}</strong>
-                <small>Pesanan selesai / diambil</small>
-              </div>
-            </div>
+              <section className="account-panel account-analytics-panel">
+                <div className="account-panel-heading">
+                  <div>
+                    <h2>Analisis Pesanan</h2>
+                    <p>
+                      Jumlah di kartu dan legenda mengikuti tanggal awal–akhir
+                      yang dipilih.
+                    </p>
+                  </div>
+                  <div className="account-chart-date-range">
+                    <label>
+                      <span>Dari tanggal</span>
+                      <input
+                        type="date"
+                        aria-label="Tanggal mulai analisis"
+                        value={chartStartDate}
+                        max={chartEndDate}
+                        onChange={(event) =>
+                          setChartStartDate(event.target.value)
+                        }
+                      />
+                    </label>
+                    <label>
+                      <span>Sampai tanggal</span>
+                      <input
+                        type="date"
+                        aria-label="Tanggal akhir analisis"
+                        value={chartEndDate}
+                        min={chartStartDate}
+                        onChange={(event) =>
+                          setChartEndDate(event.target.value)
+                        }
+                      />
+                    </label>
+                  </div>
+                </div>
+                <div className="account-chart-legend">
+                  <span>
+                    <i className="total" />
+                    Total: <strong>{totalOrders}</strong>
+                  </span>
+                  <span>
+                    <i className="accepted" />
+                    Diterima: <strong>{acceptedOrders}</strong>
+                  </span>
+                  <span>
+                    <i className="rejected" />
+                    Ditolak: <strong>{rejectedOrders}</strong>
+                  </span>
+                  <span>
+                    <i className="completed" />
+                    Selesai: <strong>{completedOrders}</strong>
+                  </span>
+                </div>
+                <div className="account-chart-scroll">
+                  <svg
+                    viewBox={`0 0 ${chartWidth} ${chartHeight + 28}`}
+                    role="img"
+                    aria-label="Grafik jumlah pesanan berdasarkan rentang waktu"
+                    className="account-orders-chart"
+                  >
+                    {[0, 1, 2, 3].map((line) => {
+                      const y = 8 + ((chartHeight - 24) * line) / 3;
+                      return (
+                        <g key={line}>
+                          <line
+                            x1="28"
+                            y1={y}
+                            x2={chartWidth - 4}
+                            y2={y}
+                            stroke="currentColor"
+                            opacity="0.12"
+                            strokeDasharray="3 4"
+                          />
+                          <text
+                            x="20"
+                            y={y + 4}
+                            textAnchor="end"
+                            fontSize="10"
+                            fill="currentColor"
+                            opacity="0.6"
+                          >
+                            {Math.ceil((chartMax * (3 - line)) / 3)}
+                          </text>
+                        </g>
+                      );
+                    })}
+                    {chartData.map((item, index) => {
+                      const groupX =
+                        32 + index * ((chartWidth - 42) / chartData.length);
+                      const barWidth = Math.max(
+                        2,
+                        Math.min(8, chartSlot * 0.13),
+                      );
+                      const values = [
+                        item.total,
+                        item.accepted,
+                        item.rejected,
+                        item.completed,
+                      ];
+                      const classes = [
+                        "#3283b8",
+                        "#16a36a",
+                        "#d65b5b",
+                        "#8b73c7",
+                      ];
+                      return (
+                        <g key={`${item.label}-${index}`}>
+                          {values.map((value, seriesIndex) => {
+                            const height =
+                              (value / chartMax) * (chartHeight - 30);
+                            const x = groupX + seriesIndex * (barWidth + 1);
+                            return (
+                              <rect
+                                key={seriesIndex}
+                                x={x}
+                                y={chartHeight - height}
+                                width={barWidth}
+                                height={Math.max(value ? 2 : 0, height)}
+                                rx="2"
+                                fill={classes[seriesIndex]}
+                                opacity="0.9"
+                              >
+                                <title>
+                                  {item.label}: {value}
+                                </title>
+                              </rect>
+                            );
+                          })}
+                          {(chartData.length <= 31 ||
+                            index % Math.ceil(chartData.length / 31) === 0) && (
+                            <text
+                              x={groupX + chartSlot / 2 - 5}
+                              y={chartHeight + 16}
+                              textAnchor="middle"
+                              fontSize="9"
+                              fill="currentColor"
+                              opacity="0.65"
+                            >
+                              {item.label}
+                            </text>
+                          )}
+                        </g>
+                      );
+                    })}
+                  </svg>
+                </div>
+                <p className="account-chart-note">
+                  Menampilkan {totalOrders} pesanan yang dibuat dari{" "}
+                  {new Date(`${chartStartDate}T00:00:00`).toLocaleDateString(
+                    "id-ID",
+                  )}{" "}
+                  sampai{" "}
+                  {new Date(`${chartEndDate}T00:00:00`).toLocaleDateString(
+                    "id-ID",
+                  )}
+                  , termasuk permintaan yang ditolak. Angka Total, Diterima,
+                  Ditolak, dan Selesai di atas grafik memakai rentang tanggal
+                  yang sama.
+                </p>
+                {chartData.length === 0 && (
+                  <p className="account-chart-note">
+                    Rentang tanggal tidak valid. Pilih tanggal mulai yang sama
+                    atau lebih awal dari tanggal akhir.
+                  </p>
+                )}
+              </section>
+            </>
           )}
 
           {(activeTab === "overview" || activeTab === "orders") && (
@@ -1012,6 +1330,93 @@ export default function AccountPage() {
                 </span>
               </div>
 
+              {orders.length > 0 && (
+                <div className={"vanta-user-inline-1"}>
+                  <div className={"vanta-user-inline-2"}>
+                    <button
+                      type="button"
+                      className="account-show-more-button"
+                      onClick={() => {
+                        setHistorySelectionMode((current) => !current);
+                        setSelectedHistoryIds([]);
+                      }}
+                      disabled={deletingHistory}
+                    >
+                      {historySelectionMode ? "Batal memilih" : "Pilih riwayat"}
+                    </button>
+                    {historySelectionMode && (
+                      <label className={"vanta-user-inline-3"}>
+                        <input
+                          type="checkbox"
+                          checked={
+                            filteredOrders.length > 0 &&
+                            filteredOrders.every((order) =>
+                              selectedHistoryIds.includes(order.id),
+                            )
+                          }
+                          onChange={(event) => {
+                            const visibleIds = filteredOrders.map(
+                              (order) => order.id,
+                            );
+                            setSelectedHistoryIds((current) =>
+                              event.target.checked
+                                ? [...new Set([...current, ...visibleIds])]
+                                : current.filter(
+                                    (id) => !visibleIds.includes(id),
+                                  ),
+                            );
+                          }}
+                        />
+                        Pilih semua hasil filter
+                      </label>
+                    )}
+                    {historySelectionMode && (
+                      <small className={"vanta-user-inline-4"}>
+                        {selectedHistoryIds.length} dipilih
+                      </small>
+                    )}
+                  </div>
+                  <div className={"vanta-user-inline-5"}>
+                    {historySelectionMode && (
+                      <button
+                        type="button"
+                        className={
+                          "account-show-more-button" +
+                          " " +
+                          "vanta-user-inline-6"
+                        }
+                        onClick={() =>
+                          void hideCustomerHistory(selectedHistoryIds)
+                        }
+                        disabled={
+                          deletingHistory || selectedHistoryIds.length === 0
+                        }
+                      >
+                        {deletingHistory
+                          ? "Memproses..."
+                          : `Hapus terpilih (${selectedHistoryIds.length})`}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className={
+                        "account-show-more-button" + " " + "vanta-user-inline-7"
+                      }
+                      onClick={() =>
+                        void hideCustomerHistory(
+                          orders.map((order) => order.id),
+                        )
+                      }
+                      disabled={deletingHistory || orders.length === 0}
+                    >
+                      {deletingHistory
+                        ? "Memproses..."
+                        : "Hapus semua riwayat saya"}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="account-order-tools">
                 <div className="account-search">
                   <span>⌕</span>
@@ -1023,29 +1428,87 @@ export default function AccountPage() {
                   />
                 </div>
 
-                <div className="account-filters">
-                  {FILTERS.map((filter) => (
-                    <button
-                      key={filter}
-                      type="button"
-                      className={activeFilter === filter ? "selected" : ""}
-                      onClick={() => setActiveFilter(filter)}
-                      aria-pressed={activeFilter === filter}
+                <div className={"vanta-user-inline-8"}>
+                  <button
+                    type="button"
+                    className={
+                      "account-scan-button" + " " + "vanta-user-inline-9"
+                    }
+                    onClick={() => setFilterMenuOpen((open) => !open)}
+                    aria-expanded={filterMenuOpen}
+                    aria-haspopup="listbox"
+                  >
+                    <span>Filter: {activeFilter}</span>
+                    <span aria-hidden="true">{filterMenuOpen ? "▲" : "▼"}</span>
+                  </button>
+                  {filterMenuOpen && (
+                    <div
+                      role="listbox"
+                      aria-label="Filter status pesanan"
+                      className={"vanta-user-inline-10"}
                     >
-                      {filter}
-                    </button>
-                  ))}
+                      {FILTERS.map((filter) => (
+                        <button
+                          key={filter}
+                          type="button"
+                          role="option"
+                          aria-selected={activeFilter === filter}
+                          onClick={() => {
+                            setActiveFilter(filter);
+                            setFilterMenuOpen(false);
+                          }}
+                          className={
+                            "vanta-user-inline-11" +
+                            " " +
+                            (activeFilter === filter
+                              ? "vanta-user-inline-11-background-yes"
+                              : "vanta-user-inline-11-background-no")
+                          }
+                        >
+                          {filter}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
 
               <div className="account-order-list">
                 {filteredOrders.length > 0 ? (
-                  filteredOrders.map((order) => {
+                  (showAllOrders
+                    ? filteredOrders
+                    : filteredOrders.slice(0, 3)
+                  ).map((order, index) => {
                     const proof = latestProof(order.id);
 
                     return (
-                      <article className="account-order" key={order.id}>
-                        <div className="account-order-icon">▤</div>
+                      <article
+                        className="account-order account-order-compact"
+                        key={order.id}
+                      >
+                        {historySelectionMode && (
+                          <label className={"vanta-user-inline-12"}>
+                            <input
+                              type="checkbox"
+                              aria-label={`Pilih tiket ${order.ticket_code ?? order.id}`}
+                              checked={selectedHistoryIds.includes(order.id)}
+                              onChange={(event) =>
+                                toggleHistorySelection(
+                                  order.id,
+                                  event.target.checked,
+                                )
+                              }
+                            />
+                          </label>
+                        )}
+                        <div
+                          className={
+                            "account-order-icon" + " " + "vanta-user-inline-13"
+                          }
+                          aria-label={`Pesanan nomor ${filteredOrders.length - index}`}
+                        >
+                          {filteredOrders.length - index}
+                        </div>
 
                         <div className="account-order-info">
                           <strong>
@@ -1057,6 +1520,27 @@ export default function AccountPage() {
                           <small>
                             Estimasi selesai: {formatDate(order.estimated_at)}
                           </small>
+
+                          {order.request_review_status === "pending_review" && (
+                            <small className={"vanta-user-inline-14"}>
+                              Permintaan sedang menunggu pemeriksaan Staff.
+                            </small>
+                          )}
+
+                          {order.request_review_status === "approved" && (
+                            <small className={"vanta-user-inline-15"}>
+                              Cucian telah diperiksa dan disetujui Staff. Total
+                              harga ditetapkan oleh sistem.
+                            </small>
+                          )}
+
+                          {order.request_review_status === "rejected" && (
+                            <small className={"vanta-user-inline-16"}>
+                              Permintaan ditolak:{" "}
+                              {order.review_rejection_reason ||
+                                "Silakan hubungi Staff."}
+                            </small>
+                          )}
                         </div>
 
                         <div className="account-order-details">
@@ -1069,17 +1553,22 @@ export default function AccountPage() {
                           </strong>
 
                           <span className="account-payment">
-                            Pembayaran: {order.payment_status}
+                            Pembayaran:{" "}
+                            {proof?.status === "pending"
+                              ? "Menunggu Verifikasi"
+                              : proof?.status === "rejected"
+                                ? "Bukti Ditolak"
+                                : order.payment_status}
                           </span>
 
                           {proof?.status === "pending" && (
-                            <small style={{ color: "#b7791f" }}>
+                            <small className={"vanta-user-inline-17"}>
                               Bukti menunggu verifikasi
                             </small>
                           )}
 
                           {proof?.status === "rejected" && (
-                            <small style={{ color: "#c53030" }}>
+                            <small className={"vanta-user-inline-18"}>
                               Bukti ditolak
                             </small>
                           )}
@@ -1089,14 +1578,26 @@ export default function AccountPage() {
                           <span
                             className={`account-badge ${statusClass(order.status)}`}
                           >
-                            {order.status}
+                            {order.request_review_status === "rejected"
+                              ? "Permintaan Ditolak"
+                              : proof?.status === "pending"
+                                ? "Menunggu Verifikasi Pembayaran"
+                                : proof?.status === "rejected"
+                                  ? "Pembayaran Ditolak"
+                                  : order.payment_status === "Lunas"
+                                    ? "Lunas"
+                                    : order.request_review_status === "approved"
+                                      ? "Menunggu Pembayaran"
+                                      : order.request_review_status ===
+                                          "pending_review"
+                                        ? "Menunggu Pemeriksaan Staff"
+                                        : order.status}
                           </span>
 
                           {order.payment_status !== "Lunas" &&
                             order.status !== "Dibatalkan" &&
                             order.status !== "Diambil" &&
-                            (!orderQuotes[order.id] ||
-                              orderQuotes[order.id].status === "accepted") &&
+                            order.request_review_status === "approved" &&
                             proof?.status !== "pending" && (
                               <button
                                 type="button"
@@ -1108,16 +1609,13 @@ export default function AccountPage() {
                                   : "Bayar Sekarang"}
                               </button>
                             )}
-                          {orderQuotes[order.id] &&
-                            orderQuotes[order.id].status !== "accepted" && (
-                              <Link
-                                href={`/user/orders/${encodeURIComponent(order.id)}`}
-                              >
-                                {orderQuotes[order.id].status === "offered"
-                                  ? "Tinjau Penawaran"
-                                  : "Lihat Permintaan"}
-                              </Link>
-                            )}
+                          {order.request_review_status === "pending_review" && (
+                            <Link
+                              href={`/user/orders/${encodeURIComponent(order.id)}`}
+                            >
+                              Lihat Permintaan
+                            </Link>
+                          )}
 
                           {proof?.status === "pending" && (
                             <span className="account-payment">
@@ -1125,26 +1623,85 @@ export default function AccountPage() {
                             </span>
                           )}
 
-                          <Link
-                            href={`/user/orders/${encodeURIComponent(order.id)}`}
-                          >
-                            Kelola Pesanan →
-                          </Link>
-
-                          {(order.status === "Selesai" ||
-                            order.status === "Diambil") && (
+                          {order.request_review_status === "rejected" ? (
                             <button
                               type="button"
-                              className="account-delete-history-button"
-                              onClick={() => void hideOrderFromHistory(order)}
-                              disabled={hidingOrderId !== null}
-                              aria-label={`Sembunyikan riwayat pesanan ${order.ticket_code ?? ""}`}
+                              className="account-scan-button"
+                              onClick={() =>
+                                setExpandedOrderId((current) =>
+                                  current === order.id ? null : order.id,
+                                )
+                              }
+                              aria-expanded={expandedOrderId === order.id}
                             >
-                              {hidingOrderId === order.id
-                                ? "Memproses..."
-                                : "Hapus dari Riwayat"}
+                              {expandedOrderId === order.id
+                                ? "Tutup Rincian"
+                                : "Rincian Pesanan"}
                             </button>
+                          ) : order.payment_status === "Lunas" ? (
+                            <Link
+                              href={`/user?tab=track-ticket&ticket=${encodeURIComponent(order.ticket_code ?? "")}`}
+                              onClick={() => {
+                                setRequestedTicketCode(
+                                  (order.ticket_code ?? "").toUpperCase(),
+                                );
+                                setActiveTab("track-ticket");
+                              }}
+                            >
+                              Lacak Tiket →
+                            </Link>
+                          ) : (
+                            <Link
+                              href={`/user/orders/${encodeURIComponent(order.id)}`}
+                            >
+                              Kelola Pesanan →
+                            </Link>
                           )}
+
+                          {order.request_review_status === "rejected" &&
+                            expandedOrderId === order.id && (
+                              <div className={"vanta-user-inline-19"}>
+                                <strong>Rincian Penolakan</strong>
+                                <p className={"vanta-user-inline-20"}>
+                                  Permintaan laundry Anda ditolak oleh Staff.
+                                </p>
+                                <p className={"vanta-user-inline-21"}>
+                                  <strong>Alasan:</strong>{" "}
+                                  {order.review_rejection_reason ||
+                                    "Tidak ada alasan yang dicantumkan."}
+                                </p>
+                                {order.rejection_acknowledged_at ? (
+                                  <p className={"vanta-user-inline-22"}>
+                                    ✓ Penolakan telah Anda konfirmasi. Silakan
+                                    buat pesanan baru jika masih membutuhkan
+                                    layanan.
+                                  </p>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className={
+                                      "account-scan-button" +
+                                      " " +
+                                      "vanta-user-inline-23"
+                                    }
+                                    onClick={() =>
+                                      void acknowledgeRejectedRequest(order)
+                                    }
+                                    disabled={acknowledgingOrderId === order.id}
+                                  >
+                                    {acknowledgingOrderId === order.id
+                                      ? "Menyimpan konfirmasi..."
+                                      : "Saya Mengerti, Tutup Permintaan"}
+                                  </button>
+                                )}
+                                <Link
+                                  href={`/user/orders/${encodeURIComponent(order.id)}`}
+                                  className={"vanta-user-inline-24"}
+                                >
+                                  Buka detail lengkap →
+                                </Link>
+                              </div>
+                            )}
                         </div>
                       </article>
                     );
@@ -1167,22 +1724,48 @@ export default function AccountPage() {
                   </div>
                 )}
               </div>
+              {filteredOrders.length > 3 && (
+                <button
+                  type="button"
+                  className="account-show-more-button"
+                  onClick={() => setShowAllOrders((current) => !current)}
+                >
+                  {showAllOrders
+                    ? "Tampilkan lebih sedikit"
+                    : `Lihat lebih banyak (${filteredOrders.length - 3} lainnya)`}
+                </button>
+              )}
             </section>
           )}
 
-          {activeTab === "track-ticket" && <CustomerTicketTracker />}
-
-          {activeTab === "live-chat" && (
-            <div className="account-live-chat-panel">
-              <ChatInbox />
-            </div>
+          {activeTab === "track-ticket" && customer && (
+            <CustomerTicketTracker
+              userId={customer.id}
+              orders={orders}
+              initialTicketCode={requestedTicketCode}
+            />
           )}
 
           {activeTab === "notifications" && customer && (
             <CustomerNotifications userId={customer.id} />
           )}
 
-          {activeTab === "settings" && <CustomerSettingsPanel />}
+          {activeTab === "settings" && (
+            <CustomerSettingsPanel
+              onProfileUpdated={(updatedProfile) => {
+                setCustomer((current) =>
+                  current
+                    ? {
+                        ...current,
+                        name: updatedProfile.name,
+                        phone: updatedProfile.phone,
+                        avatarUrl: updatedProfile.avatarUrl,
+                      }
+                    : current,
+                );
+              }}
+            />
+          )}
 
           {activeTab === "overview" && (
             <section className="account-profile-panel" id="profile">
@@ -1233,93 +1816,14 @@ export default function AccountPage() {
         </section>
       </div>
 
-      <style jsx>{`
-        .account-delete-history-button {
-          border: 1px solid #dc6b6b;
-          background: transparent;
-          color: #c53030;
-          border-radius: 8px;
-          padding: 8px 11px;
-          font: inherit;
-          font-size: 0.82rem;
-          cursor: pointer;
-          transition:
-            background 0.2s ease,
-            opacity 0.2s ease;
-        }
-        .account-delete-history-button:hover:not(:disabled) {
-          background: rgba(197, 48, 48, 0.08);
-        }
-        .account-delete-history-button:disabled {
-          opacity: 0.55;
-          cursor: not-allowed;
-        }
-
-        .account-side-menu {
-          display: flex;
-          flex-direction: column;
-          gap: 15px;
-        }
-        .account-side-group {
-          display: grid;
-          gap: 5px;
-        }
-        .account-side-group-title {
-          display: block;
-          padding: 0 12px 4px;
-          color: var(--account-muted, #89959b);
-          font-size: 9px;
-          font-weight: 750;
-          letter-spacing: 0.12em;
-        }
-        .account-side-group :global(button) {
-          width: 100%;
-        }
-        @media (max-width: 760px) {
-          .account-side-menu {
-            gap: 13px;
-          }
-        }
-      `}</style>
-
       {/* PAYMENT MODAL */}
       {paymentOrder && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 1000,
-            background: "rgba(0,0,0,0.55)",
-            display: "flex",
-            justifyContent: "center",
-            alignItems: "center",
-            padding: 16,
-            overflowY: "auto",
-          }}
-        >
-          <section
-            style={{
-              background: "#fff",
-              color: "#24313a",
-              width: "100%",
-              maxWidth: 560,
-              maxHeight: "90vh",
-              overflowY: "auto",
-              borderRadius: 16,
-              padding: 24,
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: 12,
-              }}
-            >
+        <div className={"vanta-user-inline-25"}>
+          <section className={"vanta-user-inline-26"}>
+            <div className={"vanta-user-inline-27"}>
               <div>
-                <h2 style={{ margin: 0 }}>Pembayaran Laundry</h2>
-                <p style={{ margin: "6px 0", color: "#64748b" }}>
+                <h2 className={"vanta-user-inline-28"}>Pembayaran Laundry</h2>
+                <p className={"vanta-user-inline-29"}>
                   {paymentOrder.ticket_code ?? "Pesanan VANTA"}
                 </p>
               </div>
@@ -1328,30 +1832,17 @@ export default function AccountPage() {
                 type="button"
                 onClick={() => setPaymentOrder(null)}
                 disabled={paymentLoading}
-                style={{
-                  border: 0,
-                  background: "#f1f5f9",
-                  borderRadius: 8,
-                  padding: "8px 12px",
-                  cursor: "pointer",
-                }}
+                className={"vanta-user-inline-30"}
               >
                 Tutup
               </button>
             </div>
 
-            <div
-              style={{
-                background: "#f0fdfa",
-                borderRadius: 12,
-                padding: 16,
-                margin: "16px 0",
-              }}
-            >
-              <span style={{ color: "#64748b", fontSize: 13 }}>
+            <div className={"vanta-user-inline-31"}>
+              <span className={"vanta-user-inline-32"}>
                 Total yang harus dibayar
               </span>
-              <h2 style={{ margin: "5px 0", color: "#0f766e" }}>
+              <h2 className={"vanta-user-inline-33"}>
                 {formatRupiah(Number(paymentOrder.total_amount ?? 0))}
               </h2>
             </div>
@@ -1363,27 +1854,26 @@ export default function AccountPage() {
             ) : paymentMethods.length === 0 ? (
               <p>Belum ada metode pembayaran aktif. Hubungi Staff VANTA.</p>
             ) : (
-              <div style={{ display: "grid", gap: 10 }}>
+              <div className={"vanta-user-inline-34"}>
                 {paymentMethods.map((method) => (
                   <button
                     key={method.id}
                     type="button"
                     onClick={() => setSelectedMethod(method)}
-                    style={{
-                      textAlign: "left",
-                      padding: 14,
-                      borderRadius: 10,
-                      border:
-                        selectedMethod?.id === method.id
-                          ? "2px solid #0f766e"
-                          : "1px solid #dbe2e8",
-                      background:
-                        selectedMethod?.id === method.id ? "#f0fdfa" : "#fff",
-                      cursor: "pointer",
-                    }}
+                    className={
+                      "vanta-user-inline-35" +
+                      " " +
+                      (selectedMethod?.id === method.id
+                        ? "vanta-user-inline-35-border-yes"
+                        : "vanta-user-inline-35-border-no") +
+                      " " +
+                      (selectedMethod?.id === method.id
+                        ? "vanta-user-inline-35-background-yes"
+                        : "vanta-user-inline-35-background-no")
+                    }
                   >
                     <strong>{method.display_name}</strong>
-                    <div style={{ fontSize: 13, marginTop: 5 }}>
+                    <div className={"vanta-user-inline-36"}>
                       {method.bank_name && `${method.bank_name} · `}
                       {method.account_number ?? method.method_type}
                     </div>
@@ -1393,15 +1883,8 @@ export default function AccountPage() {
             )}
 
             {selectedMethod && (
-              <div
-                style={{
-                  marginTop: 18,
-                  padding: 16,
-                  border: "1px solid #dbe2e8",
-                  borderRadius: 12,
-                }}
-              >
-                <h3 style={{ marginTop: 0 }}>Informasi pembayaran</h3>
+              <div className={"vanta-user-inline-37"}>
+                <h3 className={"vanta-user-inline-38"}>Informasi pembayaran</h3>
 
                 <p>
                   <strong>Metode:</strong> {selectedMethod.display_name}
@@ -1427,33 +1910,18 @@ export default function AccountPage() {
                 )}
 
                 {selectedMethod.method_type === "QRIS" && (
-                  <div
-                    style={{
-                      padding: 14,
-                      background: "#f8fafc",
-                      border: "1px solid #e2e8f0",
-                      borderRadius: 10,
-                      textAlign: "center",
-                    }}
-                  >
-                    <p style={{ marginTop: 0, fontWeight: 700 }}>
+                  <div className={"vanta-user-inline-39"}>
+                    <p className={"vanta-user-inline-40"}>
                       Pindai kode QRIS untuk membayar
                     </p>
                     {selectedMethod.qris_image_url ? (
                       <img
                         src={selectedMethod.qris_image_url}
                         alt={`Kode QRIS ${selectedMethod.display_name}`}
-                        style={{
-                          width: "100%",
-                          maxWidth: 300,
-                          height: "auto",
-                          objectFit: "contain",
-                          borderRadius: 8,
-                          background: "#fff",
-                        }}
+                        className={"vanta-user-inline-41"}
                       />
                     ) : (
-                      <p style={{ color: "#b45309" }}>
+                      <p className={"vanta-user-inline-42"}>
                         Gambar QRIS belum tersedia atau tidak dapat dimuat.
                         Silakan hubungi Staff VANTA.
                       </p>
@@ -1467,7 +1935,7 @@ export default function AccountPage() {
               </div>
             )}
 
-            <div style={{ marginTop: 20 }}>
+            <div className={"vanta-user-inline-43"}>
               <h3>Upload bukti transfer</h3>
 
               <input
@@ -1478,29 +1946,31 @@ export default function AccountPage() {
                 }
               />
 
-              <p style={{ color: "#64748b", fontSize: 12 }}>
+              <p className={"vanta-user-inline-44"}>
                 Format JPG, PNG, WEBP. Maksimal 5 MB.
               </p>
 
               {proofFile && (
-                <p style={{ fontSize: 13 }}>File dipilih: {proofFile.name}</p>
+                <p className={"vanta-user-inline-45"}>
+                  File dipilih: {proofFile.name}
+                </p>
               )}
             </div>
 
             {paymentMessage && (
               <div
                 role="status"
-                style={{
-                  padding: 12,
-                  borderRadius: 8,
-                  marginTop: 14,
-                  background: paymentMessage.includes("berhasil")
-                    ? "#ecfdf5"
-                    : "#fff7ed",
-                  color: paymentMessage.includes("berhasil")
-                    ? "#166534"
-                    : "#9a3412",
-                }}
+                className={
+                  "vanta-user-inline-46" +
+                  " " +
+                  (paymentMessage.includes("berhasil")
+                    ? "vanta-user-inline-46-background-yes"
+                    : "vanta-user-inline-46-background-no") +
+                  " " +
+                  (paymentMessage.includes("berhasil")
+                    ? "vanta-user-inline-46-color-yes"
+                    : "vanta-user-inline-46-color-no")
+                }
               >
                 {paymentMessage}
               </div>
@@ -1515,24 +1985,16 @@ export default function AccountPage() {
                 !proofFile ||
                 methodsLoading
               }
-              style={{
-                width: "100%",
-                marginTop: 18,
-                padding: 14,
-                border: 0,
-                borderRadius: 9,
-                background: "#0f766e",
-                color: "#fff",
-                fontWeight: 700,
-                cursor: "pointer",
-                opacity:
-                  paymentLoading ||
-                  !selectedMethod ||
-                  !proofFile ||
-                  methodsLoading
-                    ? 0.6
-                    : 1,
-              }}
+              className={
+                "vanta-user-inline-47" +
+                " " +
+                (paymentLoading ||
+                !selectedMethod ||
+                !proofFile ||
+                methodsLoading
+                  ? "vanta-user-inline-47-opacity-yes"
+                  : "vanta-user-inline-47-opacity-no")
+              }
             >
               {paymentLoading ? "Mengirim bukti..." : "Kirim Bukti Pembayaran"}
             </button>
@@ -1540,6 +2002,55 @@ export default function AccountPage() {
         </div>
       )}
     </main>
+  );
+}
+
+function CustomerNotificationCount({ userId }: { userId: string }) {
+  const [count, setCount] = useState(0);
+
+  const loadCount = useCallback(async () => {
+    if (!supabase || !userId) {
+      setCount(0);
+      return;
+    }
+
+    const { count: total, error } = await supabase
+      .from("notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId);
+
+    if (!error) setCount(total ?? 0);
+  }, [userId]);
+
+  useEffect(() => {
+    void loadCount();
+  }, [loadCount]);
+
+  useEffect(() => {
+    if (!supabase || !userId) return;
+
+    // Listen to notification changes and always re-count from Supabase.
+    // RLS keeps the count scoped to the authenticated customer's rows.
+    const channel = supabase
+      .channel(`customer-notification-count-${userId}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "notifications" },
+        () => void loadCount(),
+      )
+      .subscribe();
+
+    return () => {
+      void supabase?.removeChannel(channel);
+    };
+  }, [userId, loadCount]);
+
+  if (count < 1) return null;
+
+  return (
+    <span aria-label={`${count} notifikasi`} className={"vanta-user-inline-48"}>
+      {count}
+    </span>
   );
 }
 
@@ -1589,6 +2100,11 @@ function CustomerNotifications({ userId }: { userId: string }) {
   const [items, setItems] = useState<NotificationRow[]>([]);
   const [filter, setFilter] = useState<FilterType>("Semua");
   const [search, setSearch] = useState("");
+  const [filterMenuOpen, setFilterMenuOpen] = useState(false);
+  const [showAllOrders, setShowAllOrders] = useState(false);
+  const [selectedHistoryIds, setSelectedHistoryIds] = useState<string[]>([]);
+  const [bulkHiding, setBulkHiding] = useState(false);
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [deletingNotificationId, setDeletingNotificationId] = useState<
@@ -1929,295 +2445,6 @@ function CustomerNotifications({ userId }: { userId: string }) {
           Menampilkan maksimal 100 notifikasi terbaru.
         </p>
       </section>
-
-      <style jsx>{`
-        .customer-notifications {
-          display: grid;
-          gap: 18px;
-          width: 100%;
-          color: var(--account-text, #26343b);
-        }
-        .notification-summary-grid {
-          display: grid;
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: 14px;
-        }
-        .notification-summary-card {
-          display: flex;
-          align-items: center;
-          gap: 13px;
-          min-width: 0;
-          padding: 18px;
-          background: var(--account-card, #fff);
-          border: 1px solid var(--account-border, #e4e9ec);
-          border-radius: 13px;
-          box-shadow: 0 4px 14px rgba(22, 42, 52, 0.035);
-        }
-        .notification-summary-icon {
-          display: grid;
-          place-items: center;
-          width: 42px;
-          height: 42px;
-          flex: 0 0 42px;
-          border-radius: 11px;
-          background: #eaf3f6;
-          color: #286d80;
-          font-weight: 800;
-        }
-        .notification-summary-icon.order {
-          background: #fff5e8;
-          color: #a96c20;
-        }
-        .notification-summary-icon.payment {
-          background: #eaf6f0;
-          color: #328363;
-          font-size: 12px;
-        }
-        .notification-summary-card div {
-          display: grid;
-          gap: 3px;
-        }
-        .notification-summary-card small,
-        .notification-summary-card span:not(.notification-summary-icon) {
-          color: var(--account-muted, #849098);
-          font-size: 11px;
-        }
-        .notification-summary-card strong {
-          font-size: 24px;
-          line-height: 1.15;
-        }
-        .notification-panel {
-          padding: 22px;
-          background: var(--account-card, #fff);
-          border: 1px solid var(--account-border, #e4e9ec);
-          border-radius: 14px;
-          box-shadow: 0 5px 18px rgba(22, 42, 52, 0.035);
-        }
-        .notification-panel-heading {
-          display: flex;
-          justify-content: space-between;
-          align-items: flex-start;
-          gap: 14px;
-        }
-        .notification-panel-heading h2 {
-          margin: 0;
-          font-size: 18px;
-        }
-        .notification-panel-heading p {
-          margin: 6px 0 0;
-          color: var(--account-muted, #849098);
-          font-size: 12px;
-        }
-        .notification-heading-actions {
-          display: flex;
-          flex-wrap: wrap;
-          justify-content: flex-end;
-          gap: 8px;
-        }
-        .notification-refresh,
-        .notification-delete-all,
-        .notification-empty button {
-          border: 1px solid var(--account-border, #dce4e8);
-          border-radius: 8px;
-          padding: 9px 12px;
-          background: var(--account-card, #fff);
-          color: var(--account-text, #26343b);
-          font: inherit;
-          font-size: 12px;
-          font-weight: 650;
-          cursor: pointer;
-        }
-        .notification-delete-all {
-          border-color: #e6bcbc;
-          color: #a33d3d;
-        }
-        .notification-delete-one {
-          margin-top: 10px;
-          border: 1px solid #e6bcbc;
-          border-radius: 7px;
-          padding: 6px 9px;
-          background: transparent;
-          color: #a33d3d;
-          font: inherit;
-          font-size: 11px;
-          font-weight: 650;
-          cursor: pointer;
-        }
-        .notification-refresh:disabled,
-        .notification-delete-all:disabled,
-        .notification-delete-one:disabled {
-          opacity: 0.55;
-          cursor: wait;
-        }
-        .notification-tools {
-          display: grid;
-          gap: 12px;
-          margin: 20px 0;
-        }
-        .notification-filters {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 7px;
-        }
-        .notification-filters button {
-          border: 1px solid var(--account-border, #e1e7ea);
-          border-radius: 20px;
-          padding: 8px 13px;
-          background: var(--account-card, #fff);
-          color: var(--account-muted, #687982);
-          font: inherit;
-          font-size: 11px;
-          cursor: pointer;
-        }
-        .notification-filters button.selected {
-          border-color: #2c7888;
-          background: #2c7888;
-          color: white;
-        }
-        .notification-tools input {
-          width: 100%;
-          max-width: 440px;
-          box-sizing: border-box;
-          border: 1px solid var(--account-border, #dce4e8);
-          border-radius: 9px;
-          padding: 11px 13px;
-          background: var(--account-card, #fff);
-          color: var(--account-text, #26343b);
-          font: inherit;
-          font-size: 12px;
-          outline: none;
-        }
-        .notification-tools input:focus {
-          border-color: #39899a;
-          box-shadow: 0 0 0 3px rgba(57, 137, 154, 0.1);
-        }
-        .notification-list {
-          display: grid;
-          gap: 10px;
-        }
-        .notification-item {
-          display: flex;
-          gap: 13px;
-          padding: 15px;
-          border: 1px solid var(--account-border, #e7ecef);
-          border-radius: 11px;
-          background: var(--account-card, #fff);
-        }
-        .notification-item-icon {
-          display: grid;
-          place-items: center;
-          width: 39px;
-          height: 39px;
-          flex: 0 0 39px;
-          border-radius: 10px;
-          background: #edf4f7;
-          color: #286d80;
-          font-size: 13px;
-          font-weight: 800;
-        }
-        .notification-item-icon.pembayaran {
-          background: #eaf6f0;
-          color: #328363;
-        }
-        .notification-item-icon.pesanan {
-          background: #fff5e8;
-          color: #a96c20;
-        }
-        .notification-item-content {
-          flex: 1;
-          min-width: 0;
-        }
-        .notification-item-topline {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 10px;
-        }
-        .notification-category {
-          border-radius: 20px;
-          padding: 4px 8px;
-          background: #edf4f7;
-          color: #286d80;
-          font-size: 10px;
-          font-weight: 700;
-        }
-        .notification-category.pembayaran {
-          background: #eaf6f0;
-          color: #328363;
-        }
-        .notification-category.pesanan {
-          background: #fff5e8;
-          color: #a96c20;
-        }
-        .notification-item time,
-        .notification-item small {
-          color: var(--account-muted, #87939a);
-          font-size: 10px;
-        }
-        .notification-item h3 {
-          margin: 8px 0 4px;
-          font-size: 13px;
-        }
-        .notification-item p {
-          margin: 0 0 6px;
-          color: var(--account-muted, #6f7d84);
-          font-size: 12px;
-          line-height: 1.6;
-        }
-        .notification-empty {
-          display: grid;
-          justify-items: center;
-          gap: 8px;
-          padding: 42px 16px;
-          border: 1px dashed var(--account-border, #dce4e8);
-          border-radius: 11px;
-          text-align: center;
-        }
-        .notification-empty-icon {
-          color: #8ba3ad;
-          font-size: 28px;
-        }
-        .notification-empty strong {
-          font-size: 13px;
-        }
-        .notification-empty p {
-          margin: 0;
-          color: var(--account-muted, #87939a);
-          font-size: 12px;
-        }
-        .notification-error {
-          border-color: #f0caca;
-          background: #fffafa;
-        }
-        .notification-error strong {
-          color: #a83b3b;
-        }
-        .notification-footnote {
-          margin: 14px 0 0;
-          color: var(--account-muted, #87939a);
-          font-size: 10px;
-        }
-        @media (max-width: 760px) {
-          .notification-summary-grid {
-            grid-template-columns: 1fr;
-          }
-          .notification-panel {
-            padding: 16px;
-          }
-          .notification-panel-heading {
-            align-items: flex-start;
-            flex-direction: column;
-          }
-          .notification-heading-actions {
-            justify-content: flex-start;
-          }
-          .notification-item-topline {
-            align-items: flex-start;
-            flex-direction: column;
-            gap: 6px;
-          }
-        }
-      `}</style>
     </section>
   );
 }
@@ -2240,7 +2467,15 @@ const MAX_FILE_SIZE = 4 * 1024 * 1024;
 const CROP_SIZE = 280;
 const OUTPUT_SIZE = 1000;
 
-function CustomerSettingsPanel() {
+function CustomerSettingsPanel({
+  onProfileUpdated,
+}: {
+  onProfileUpdated: (profile: {
+    name: string;
+    phone: string;
+    avatarUrl: string;
+  }) => void;
+}) {
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
   const cropImageRef = useRef<HTMLImageElement>(null);
@@ -2277,6 +2512,32 @@ function CustomerSettingsPanel() {
     y: 0,
   });
   const [cropImageLoaded, setCropImageLoaded] = useState(false);
+
+  // Posisi crop dikendalikan melalui variabel CSS yang didefinisikan di global.css.
+  useEffect(() => {
+    const image = cropImageRef.current;
+    if (!image) return;
+    const naturalWidth = image.naturalWidth;
+    const naturalHeight = image.naturalHeight;
+    if (naturalWidth > 0 && naturalHeight > 0) {
+      const scale =
+        Math.max(CROP_SIZE / naturalWidth, CROP_SIZE / naturalHeight) *
+        cropZoom;
+      image.style.setProperty(
+        "--crop-image-width",
+        `${naturalWidth * scale}px`,
+      );
+      image.style.setProperty(
+        "--crop-image-height",
+        `${naturalHeight * scale}px`,
+      );
+    } else {
+      image.style.setProperty("--crop-image-width", "auto");
+      image.style.setProperty("--crop-image-height", "auto");
+    }
+    image.style.setProperty("--crop-x", `${cropPosition.x}px`);
+    image.style.setProperty("--crop-y", `${cropPosition.y}px`);
+  }, [cropImageLoaded, cropZoom, cropPosition]);
 
   useEffect(() => {
     let active = true;
@@ -2640,6 +2901,11 @@ function CustomerSettingsPanel() {
         avatarPath: uploadedPath,
         avatarUrl: publicData.publicUrl,
       });
+      onProfileUpdated({
+        name: updatedUser.user.user_metadata?.full_name ?? profile.name,
+        phone: updatedUser.user.user_metadata?.phone ?? profile.phone,
+        avatarUrl: publicData.publicUrl,
+      });
 
       if (oldPath && oldPath.startsWith(`${profile.id}/`)) {
         const { error: removeError } = await supabase.storage
@@ -2687,6 +2953,11 @@ function CustomerSettingsPanel() {
       setProfile({
         ...profile,
         avatarPath: "",
+        avatarUrl: "",
+      });
+      onProfileUpdated({
+        name: profile.name,
+        phone: profile.phone,
         avatarUrl: "",
       });
 
@@ -2749,6 +3020,11 @@ function CustomerSettingsPanel() {
             }
           : current,
       );
+      onProfileUpdated({
+        name: data.user.user_metadata?.full_name ?? name.trim(),
+        phone: data.user.user_metadata?.phone ?? phone.trim(),
+        avatarUrl: profile.avatarUrl,
+      });
 
       setMessage("Informasi profil berhasil diperbarui.");
     } catch (error) {
@@ -3090,48 +3366,14 @@ function CustomerSettingsPanel() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="crop-title"
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 9999,
-            background: "rgba(15, 23, 42, 0.72)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: 16,
-            overflowY: "auto",
-          }}
+          className={"vanta-user-inline-49"}
         >
-          <div
-            style={{
-              background: "#ffffff",
-              width: "100%",
-              maxWidth: 430,
-              borderRadius: 18,
-              padding: 22,
-              color: "#17212b",
-              boxShadow: "0 20px 60px rgba(0,0,0,0.25)",
-              margin: "auto",
-            }}
-          >
-            <h2
-              id="crop-title"
-              style={{
-                fontSize: 20,
-                fontWeight: 700,
-                margin: "0 0 6px",
-              }}
-            >
+          <div className={"vanta-user-inline-50"}>
+            <h2 id="crop-title" className={"vanta-user-inline-51"}>
               Sesuaikan Foto Profil
             </h2>
 
-            <p
-              style={{
-                fontSize: 13,
-                color: "#64748b",
-                margin: "0 0 18px",
-              }}
-            >
+            <p className={"vanta-user-inline-52"}>
               Geser foto untuk mengatur posisi. Gunakan slider untuk mengatur
               ukuran.
             </p>
@@ -3141,19 +3383,13 @@ function CustomerSettingsPanel() {
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}
-              style={{
-                width: CROP_SIZE,
-                height: CROP_SIZE,
-                maxWidth: "100%",
-                margin: "0 auto",
-                position: "relative",
-                overflow: "hidden",
-                borderRadius: 12,
-                background: "#e2e8f0",
-                cursor: cropImageLoaded ? "grab" : "wait",
-                touchAction: "none",
-                border: "2px solid #0d9292",
-              }}
+              className={
+                "vanta-user-inline-53" +
+                " " +
+                (cropImageLoaded
+                  ? "vanta-user-inline-53-cursor-yes"
+                  : "vanta-user-inline-53-cursor-no")
+              }
             >
               <img
                 ref={cropImageRef}
@@ -3161,54 +3397,19 @@ function CustomerSettingsPanel() {
                 alt="Pratinjau foto yang akan dipotong"
                 onLoad={() => setCropImageLoaded(true)}
                 draggable={false}
-                style={{
-                  position: "absolute",
-                  left: "50%",
-                  top: "50%",
-                  width: cropImageSize?.width ?? "auto",
-                  height: cropImageSize?.height ?? "auto",
-                  maxWidth: "none",
-                  maxHeight: "none",
-                  transform: `translate(calc(-50% + ${cropPosition.x}px), calc(-50% + ${cropPosition.y}px))`,
-                  userSelect: "none",
-                  pointerEvents: "none",
-                }}
+                className={"vanta-user-inline-54"}
               />
 
-              <div
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  border: "2px solid rgba(255,255,255,0.9)",
-                  boxShadow: "0 0 0 999px rgba(15,23,42,0.12)",
-                  pointerEvents: "none",
-                }}
-              />
+              <div className={"vanta-user-inline-55"} />
             </div>
 
-            <div style={{ marginTop: 22 }}>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  marginBottom: 10,
-                }}
-              >
-                <label
-                  htmlFor="photo-zoom"
-                  style={{ fontSize: 14, fontWeight: 600 }}
-                >
+            <div className={"vanta-user-inline-56"}>
+              <div className={"vanta-user-inline-57"}>
+                <label htmlFor="photo-zoom" className={"vanta-user-inline-58"}>
                   Perbesar / Perkecil
                 </label>
 
-                <span
-                  style={{
-                    fontSize: 13,
-                    color: "#0d9292",
-                    fontWeight: 700,
-                  }}
-                >
+                <span className={"vanta-user-inline-59"}>
                   {Math.round(cropZoom * 100)}%
                 </span>
               </div>
@@ -3224,58 +3425,25 @@ function CustomerSettingsPanel() {
                   handleZoomChange(Number(event.target.value))
                 }
                 disabled={!cropImageLoaded || uploadingPhoto}
-                style={{
-                  width: "100%",
-                  accentColor: "#0d9292",
-                  cursor: "pointer",
-                }}
+                className={"vanta-user-inline-60"}
               />
 
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  fontSize: 11,
-                  color: "#64748b",
-                  marginTop: 5,
-                }}
-              >
+              <div className={"vanta-user-inline-61"}>
                 <span>Ukuran normal</span>
                 <span>Perbesar 3x</span>
               </div>
             </div>
 
-            <p
-              style={{
-                fontSize: 12,
-                color: "#64748b",
-                textAlign: "center",
-                margin: "16px 0",
-              }}
-            >
+            <p className={"vanta-user-inline-62"}>
               Pratinjau berbentuk kotak. Foto akan disimpan dalam format WebP.
             </p>
 
-            <div
-              style={{
-                display: "flex",
-                gap: 10,
-                justifyContent: "flex-end",
-              }}
-            >
+            <div className={"vanta-user-inline-63"}>
               <button
                 type="button"
                 onClick={closeCropper}
                 disabled={uploadingPhoto}
-                style={{
-                  border: "1px solid #cbd5e1",
-                  background: "#ffffff",
-                  color: "#334155",
-                  padding: "11px 16px",
-                  borderRadius: 9,
-                  fontWeight: 600,
-                  cursor: "pointer",
-                }}
+                className={"vanta-user-inline-64"}
               >
                 Batal
               </button>
@@ -3284,16 +3452,13 @@ function CustomerSettingsPanel() {
                 type="button"
                 onClick={confirmCrop}
                 disabled={!cropImageLoaded || uploadingPhoto}
-                style={{
-                  border: "none",
-                  background: "#0d9292",
-                  color: "#ffffff",
-                  padding: "11px 18px",
-                  borderRadius: 9,
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  opacity: !cropImageLoaded || uploadingPhoto ? 0.6 : 1,
-                }}
+                className={
+                  "vanta-user-inline-65" +
+                  " " +
+                  (!cropImageLoaded || uploadingPhoto
+                    ? "vanta-user-inline-65-opacity-yes"
+                    : "vanta-user-inline-65-opacity-no")
+                }
               >
                 {uploadingPhoto ? "Menyimpan..." : "Simpan Foto"}
               </button>
@@ -3717,17 +3882,57 @@ function CustomerOrderForm({
   );
 }
 
-function CustomerTicketTracker() {
-  const router = useRouter();
+type TrackedTicket = {
+  id: string;
+  ticket_code: string;
+  customer_name: string | null;
+  customer_phone: string | null;
+  service_code: string | null;
+  weight_kg: number | null;
+  total_amount: number | null;
+  status: string;
+  payment_status: string;
+  created_at: string;
+  estimated_at: string | null;
+  note: string | null;
+};
+
+type TicketStatusEvent = {
+  id: string;
+  status: string;
+  changed_at: string;
+};
+
+function CustomerTicketTracker({
+  userId,
+  orders,
+  initialTicketCode,
+}: {
+  userId: string;
+  orders: Order[];
+  initialTicketCode: string;
+}) {
   const video = useRef<HTMLVideoElement>(null);
   const controls = useRef<{ stop: () => void } | null>(null);
   const handled = useRef(false);
 
   const [scanning, setScanning] = useState(false);
   const [starting, setStarting] = useState(false);
-  const [manual, setManual] = useState("");
+  const [manual, setManual] = useState(initialTicketCode);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [ticket, setTicket] = useState<TrackedTicket | null>(null);
+  const [ticketLoading, setTicketLoading] = useState(false);
+  const [origin, setOrigin] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [showProgress, setShowProgress] = useState(false);
+  const [statusEvents, setStatusEvents] = useState<TicketStatusEvent[]>([]);
+  const [progressLoading, setProgressLoading] = useState(false);
+  const [progressError, setProgressError] = useState("");
+
+  useEffect(() => {
+    setOrigin(window.location.origin);
+  }, []);
 
   const stopCamera = useCallback(() => {
     controls.current?.stop();
@@ -3735,6 +3940,98 @@ function CustomerTicketTracker() {
     setScanning(false);
     setStarting(false);
   }, []);
+
+  const loadTicket = useCallback(
+    async (rawCode: string) => {
+      const code = rawCode.trim().toUpperCase();
+      if (!/^VNT-[A-Z0-9]{5,10}$/.test(code)) {
+        setError("Format kode tiket tidak valid. Contoh: VNT-00125.");
+        setMessage("");
+        setTicket(null);
+        return;
+      }
+      if (!supabase || !userId) {
+        setError(
+          "Sesi pelanggan belum tersedia. Silakan muat ulang dashboard.",
+        );
+        return;
+      }
+
+      setTicketLoading(true);
+      setError("");
+      setMessage("Mencari tiket pesanan Anda...");
+      setTicket(null);
+      try {
+        const { data, error: queryError } = await supabase
+          .from("tickets")
+          .select(
+            "id,ticket_code,customer_name,customer_phone,service_code,weight_kg,total_amount,status,payment_status,created_at,estimated_at,note",
+          )
+          .eq("ticket_code", code)
+          .eq("user_id", userId)
+          .is("deleted_at", null)
+          .maybeSingle();
+
+        if (queryError) throw queryError;
+        if (!data) {
+          setError(
+            "Tiket tidak ditemukan pada akun Anda. Periksa kode tiket atau pilih tiket dari Daftar Pesanan.",
+          );
+          setMessage("");
+          return;
+        }
+        setTicket(data as TrackedTicket);
+        setManual(code);
+        setMessage("Tiket berhasil ditemukan.");
+      } catch (loadError) {
+        console.error("Gagal memuat tiket pelanggan:", loadError);
+        setError(
+          loadError instanceof Error
+            ? loadError.message
+            : "Gagal memuat detail tiket.",
+        );
+        setMessage("");
+      } finally {
+        setTicketLoading(false);
+      }
+    },
+    [userId],
+  );
+
+  useEffect(() => {
+    if (initialTicketCode) {
+      setManual(initialTicketCode);
+    }
+  }, [initialTicketCode]);
+
+  // Nomor tiket mengikuti urutan pembuatan: tiket tertua #1, berikutnya #2, dst.
+  // Nomor urut dinamis hanya untuk tiket yang masih tampil pada Daftar Pesanan.
+  // Tiket yang sudah dihapus/disembunyikan oleh pelanggan tidak ikut dihitung.
+  // Urutan: pesanan paling lama = 1, lalu berlanjut ke pesanan terbaru.
+  const numberedOrders = useMemo(() => {
+    const sortedOldestFirst = orders
+      .filter((order) => Boolean(order.ticket_code))
+      .slice()
+      .sort((a, b) => {
+        const dateDifference =
+          new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+        return dateDifference || a.id.localeCompare(b.id);
+      });
+
+    // Nomor tetap berdasarkan umur tiket (tertua = 1), tetapi urutan tampil
+    // dibalik agar tiket paling baru berada di bagian paling atas.
+    const totalActiveTickets = sortedOldestFirst.length;
+    return sortedOldestFirst
+      .map((order, index) => ({
+        ...order,
+        ticketNumber: index + 1,
+      }))
+      .reverse()
+      .map((order, displayIndex) => ({
+        ...order,
+        ticketNumber: totalActiveTickets - displayIndex,
+      }));
+  }, [orders]);
 
   const openTicket = useCallback(
     (rawCode: string) => {
@@ -3746,9 +4043,11 @@ function CustomerTicketTracker() {
       }
       handled.current = true;
       stopCamera();
-      router.push(`/ticket/${encodeURIComponent(match[0].toUpperCase())}`);
+      const code = match[0].toUpperCase();
+      setManual(code);
+      void loadTicket(code);
     },
-    [router, stopCamera],
+    [loadTicket, stopCamera],
   );
 
   async function startCamera() {
@@ -3783,14 +4082,8 @@ function CustomerTicketTracker() {
 
   function handleManualSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const code = manual.trim().toUpperCase();
-    if (!/^VNT-[A-Z0-9]{5,10}$/.test(code)) {
-      setError("Format kode tiket tidak valid. Contoh: VNT-00125.");
-      setMessage("");
-      return;
-    }
     stopCamera();
-    router.push(`/ticket/${encodeURIComponent(code)}`);
+    void loadTicket(manual);
   }
 
   useEffect(() => {
@@ -3800,14 +4093,343 @@ function CustomerTicketTracker() {
     };
   }, []);
 
+  async function copyTicketCode() {
+    if (!ticket?.ticket_code) return;
+    try {
+      await navigator.clipboard.writeText(ticket.ticket_code);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError("Kode tiket tidak dapat disalin. Silakan salin secara manual.");
+    }
+  }
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadStatusHistory() {
+      if (!showProgress || !ticket || !supabase) return;
+      setProgressLoading(true);
+      setProgressError("");
+      try {
+        const { data, error: historyError } = await supabase
+          .from("ticket_events")
+          .select("id,status,changed_at")
+          .eq("ticket_id", ticket.id)
+          .order("changed_at", { ascending: true });
+
+        if (historyError) throw historyError;
+        if (active) setStatusEvents((data ?? []) as TicketStatusEvent[]);
+      } catch (historyError) {
+        console.error("Gagal memuat riwayat status tiket:", historyError);
+        if (active) {
+          setProgressError(
+            historyError instanceof Error
+              ? historyError.message
+              : "Riwayat status belum dapat dimuat.",
+          );
+        }
+      } finally {
+        if (active) setProgressLoading(false);
+      }
+    }
+
+    void loadStatusHistory();
+    return () => {
+      active = false;
+    };
+  }, [showProgress, ticket]);
+
+  const ticketUrl =
+    ticket && origin
+      ? `${origin}/ticket/${encodeURIComponent(ticket.ticket_code)}`
+      : "";
+  const qrImageUrl = ticketUrl
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&format=png&data=${encodeURIComponent(ticketUrl)}`
+    : "";
+
   return (
     <section className="account-panel account-ticket-tracker">
+      <div className="account-ticket-list">
+        <div className="account-ticket-list-heading">
+          <div>
+            <span className="section-eyebrow">RIWAYAT TIKET</span>
+            <h2>Daftar Tiket Laundry</h2>
+            <p>
+              Pilih salah satu tiket untuk melihat QR Code dan detail pesanan.
+            </p>
+          </div>
+          <span className="account-ticket-count">
+            {numberedOrders.length} tiket
+          </span>
+        </div>
+
+        {numberedOrders.length === 0 ? (
+          <p className="account-ticket-list-empty">
+            Belum ada tiket laundry pada akun Anda.
+          </p>
+        ) : (
+          <ol className="account-ticket-list-items">
+            {numberedOrders.map((order) => {
+              const isExpanded = ticket?.id === order.id;
+              return (
+                <li key={order.id}>
+                  <button
+                    type="button"
+                    className={`account-ticket-list-item${isExpanded ? " is-selected" : ""}`}
+                    onClick={() => {
+                      if (isExpanded) {
+                        setTicket(null);
+                        setShowProgress(false);
+                        setStatusEvents([]);
+                        setProgressError("");
+                      } else if (order.ticket_code) {
+                        stopCamera();
+                        void loadTicket(order.ticket_code);
+                      }
+                    }}
+                    aria-expanded={isExpanded}
+                  >
+                    <span className="account-ticket-number">
+                      {order.ticketNumber}
+                    </span>
+                    <span className="account-ticket-list-main">
+                      <strong>{order.ticket_code}</strong>
+                      <small>
+                        {serviceName(order.service_code)} ·{" "}
+                        {formatDate(order.created_at)}
+                      </small>
+                    </span>
+                    <span className="account-ticket-list-status">
+                      {order.status}
+                    </span>
+                    <span className="account-ticket-list-chevron">
+                      {isExpanded ? "−" : "+"}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </div>
+
+      {ticket && (
+        <div className="account-ticket-result ticket-page">
+          <div className="ticket-heading">
+            <div>
+              <span className="section-eyebrow">VANTA LAUNDRYUNAI</span>
+              <h2>Tiket Laundry Anda</h2>
+              <p>Simpan ID tiket dan QR Code untuk keperluan pengambilan.</p>
+            </div>
+            <span className="ticket-status-badge">{ticket.status}</span>
+          </div>
+
+          <div className="ticket-card">
+            <div className="ticket-code-area">
+              <div>
+                <span>ID TIKET LAUNDRY</span>
+                <strong>{ticket.ticket_code}</strong>
+                <small>Gunakan ID ini untuk mencari pesanan Anda.</small>
+              </div>
+              <div className="ticket-code-symbol">✓</div>
+            </div>
+
+            <div
+              className="ticket-qr-area"
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: 12,
+                padding: "24px 12px",
+                marginTop: 20,
+                border: "1px solid #e5e7eb",
+                borderRadius: 14,
+              }}
+            >
+              <strong>QR CODE TIKET</strong>
+              {qrImageUrl ? (
+                <img
+                  src={qrImageUrl}
+                  alt={`QR Code tiket ${ticket.ticket_code}`}
+                  width={220}
+                  height={220}
+                  style={{ width: 220, height: 220, objectFit: "contain" }}
+                />
+              ) : (
+                <p>Menyiapkan QR Code...</p>
+              )}
+              <small style={{ textAlign: "center" }}>
+                Pindai QR Code untuk membuka detail tiket ini.
+              </small>
+            </div>
+
+            <button
+              type="button"
+              className="secondary"
+              onClick={copyTicketCode}
+              style={{ marginTop: 16 }}
+            >
+              {copied ? "✓ Kode berhasil disalin" : "Salin ID Tiket"}
+            </button>
+
+            <div className="ticket-info-grid">
+              <div className="ticket-info-item">
+                <span>NAMA PELANGGAN</span>
+                <b>{ticket.customer_name ?? "Pelanggan VANTA"}</b>
+              </div>
+              <div className="ticket-info-item">
+                <span>LAYANAN</span>
+                <b>{serviceName(ticket.service_code)}</b>
+              </div>
+              <div className="ticket-info-item">
+                <span>BERAT CUCIAN</span>
+                <b>{ticket.weight_kg ?? 0} kg</b>
+              </div>
+              <div className="ticket-info-item">
+                <span>TOTAL PEMBAYARAN</span>
+                <b>{formatRupiah(Number(ticket.total_amount ?? 0))}</b>
+              </div>
+              <div className="ticket-info-item">
+                <span>TANGGAL MASUK</span>
+                <b>{formatDate(ticket.created_at)}</b>
+              </div>
+              <div className="ticket-info-item">
+                <span>ESTIMASI SELESAI</span>
+                <b>{formatDate(ticket.estimated_at)}</b>
+              </div>
+              <div className="ticket-info-item">
+                <span>STATUS CUCIAN</span>
+                <b>{ticket.status}</b>
+              </div>
+              <div className="ticket-info-item">
+                <span>STATUS PEMBAYARAN</span>
+                <b>{ticket.payment_status}</b>
+              </div>
+            </div>
+
+            {ticket.note && (
+              <div className="ticket-note">
+                <b>Catatan pesanan</b>
+                <p>{ticket.note}</p>
+              </div>
+            )}
+
+            <div className="ticket-actions">
+              <button
+                type="button"
+                className="primary"
+                onClick={() => setShowProgress((current) => !current)}
+                aria-expanded={showProgress}
+              >
+                {showProgress
+                  ? "Tutup perkembangan ↑"
+                  : "Lihat perkembangan laundry →"}
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  setTicket(null);
+                  setShowProgress(false);
+                  setStatusEvents([]);
+                  setProgressError("");
+                }}
+              >
+                Tutup Detail
+              </button>
+            </div>
+
+            {showProgress && (
+              <section
+                className="account-ticket-progress"
+                aria-label="Riwayat status pesanan"
+              >
+                <div className="account-ticket-progress-heading">
+                  <div>
+                    <span className="section-eyebrow">STATUS PESANAN</span>
+                    <h3>Riwayat Status Pesanan</h3>
+                    <p>
+                      Ikuti perkembangan cucian Anda. Pembaruan status dilakukan
+                      oleh petugas Laundry UNAI.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => {
+                      setShowProgress(false);
+                      window.setTimeout(() => setShowProgress(true), 0);
+                    }}
+                    disabled={progressLoading}
+                  >
+                    ↻ Perbarui Riwayat
+                  </button>
+                </div>
+
+                {progressLoading ? (
+                  <p className="account-ticket-progress-message">
+                    Memuat riwayat status...
+                  </p>
+                ) : progressError ? (
+                  <p className="account-ticket-progress-error" role="alert">
+                    {progressError}
+                  </p>
+                ) : statusEvents.length === 0 ? (
+                  <p className="account-ticket-progress-message">
+                    Belum ada riwayat perubahan status untuk tiket ini.
+                  </p>
+                ) : (
+                  <ol className="account-ticket-timeline">
+                    {statusEvents.map((event, index) => (
+                      <li
+                        key={event.id}
+                        className="account-ticket-timeline-item"
+                      >
+                        <span
+                          className="account-ticket-timeline-marker"
+                          aria-hidden="true"
+                        />
+                        <div className="account-ticket-timeline-content">
+                          <strong>{event.status}</strong>
+                          <time dateTime={event.changed_at}>
+                            {new Date(event.changed_at).toLocaleString(
+                              "id-ID",
+                              {
+                                day: "numeric",
+                                month: "long",
+                                year: "numeric",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              },
+                            )}
+                          </time>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </section>
+            )}
+          </div>
+
+          <div className="ticket-bottom-info">
+            <strong>Informasi penting</strong>
+            <p>
+              Simpan ID tiket dan QR Code Anda. Tunjukkan kepada petugas ketika
+              diperlukan untuk pemeriksaan atau pengambilan laundry.
+            </p>
+          </div>
+        </div>
+      )}
+
       <div className="account-panel-heading">
         <div>
           <h2>Pemindai QR Code</h2>
           <p>
-            Pindai QR Code pada tiket laundry untuk melihat informasi dan
-            perkembangan cucian Anda.
+            Pindai QR Code pada tiket laundry atau masukkan kode tiket untuk
+            melihat pesanan Anda.
           </p>
         </div>
         <span className={`account-scan-state${scanning ? " is-active" : ""}`}>
@@ -3846,6 +4468,11 @@ function CustomerTicketTracker() {
           {error}
         </p>
       )}
+      {ticketLoading && (
+        <p className="account-ticket-message" role="status">
+          Memuat detail tiket...
+        </p>
+      )}
 
       <div className="account-ticket-actions">
         {!scanning ? (
@@ -3869,7 +4496,6 @@ function CustomerTicketTracker() {
         ATAU MASUKKAN MANUAL
         <span />
       </div>
-
       <form onSubmit={handleManualSubmit} className="account-ticket-form">
         <label htmlFor="account-ticket-code">Kode tiket laundry</label>
         <div>
@@ -3886,7 +4512,7 @@ function CustomerTicketTracker() {
             autoComplete="off"
             spellCheck={false}
           />
-          <button type="submit" className="primary">
+          <button type="submit" className="primary" disabled={ticketLoading}>
             Cari Tiket →
           </button>
         </div>
@@ -3894,7 +4520,6 @@ function CustomerTicketTracker() {
           Masukkan kode tiket yang tertera pada bukti transaksi laundry.
         </small>
       </form>
-
       <div className="account-ticket-help">
         <strong>Belum memiliki kode tiket?</strong>
         <p>
@@ -3902,6 +4527,256 @@ function CustomerTicketTracker() {
           dikonfirmasi.
         </p>
       </div>
+
+      <style jsx>{`
+        .account-ticket-list {
+          width: 100%;
+          margin-bottom: 22px;
+          padding: 20px;
+          box-sizing: border-box;
+          border: 1px solid var(--account-border, #e2e8f0);
+          border-radius: 14px;
+          background: var(--account-card, #fff);
+        }
+        .account-ticket-list-heading {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 12px;
+          margin-bottom: 14px;
+        }
+        .account-ticket-list-heading h2 {
+          margin: 5px 0;
+          font-size: 1.1rem;
+        }
+        .account-ticket-list-heading p {
+          margin: 0;
+          color: var(--account-muted, #64748b);
+          line-height: 1.5;
+          font-size: 0.9rem;
+        }
+        .account-ticket-count {
+          flex: 0 0 auto;
+          padding: 6px 10px;
+          border-radius: 999px;
+          background: var(--account-soft, #f1f5f9);
+          color: var(--account-muted, #475569);
+          font-size: 0.8rem;
+          font-weight: 700;
+        }
+        .account-ticket-list-items {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          margin: 0;
+          padding: 0;
+          list-style: none;
+        }
+        .account-ticket-list-item {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          width: 100%;
+          min-width: 0;
+          padding: 12px;
+          text-align: left;
+          border: 1px solid var(--account-border, #e2e8f0);
+          border-radius: 11px;
+          background: var(--account-card, #fff);
+          color: var(--account-text, #17212b);
+          cursor: pointer;
+          font: inherit;
+          transition:
+            border-color 0.15s ease,
+            background 0.15s ease;
+        }
+        .account-ticket-list-item:hover,
+        .account-ticket-list-item.is-selected {
+          border-color: var(--account-primary, #397da7);
+          background: var(--account-soft, #f5f8fb);
+        }
+        .account-ticket-number {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex: 0 0 34px;
+          width: 34px;
+          height: 34px;
+          border-radius: 9px;
+          background: var(--account-soft, #eef4f8);
+          color: var(--account-primary, #397da7);
+          font-weight: 800;
+          font-size: 0.9rem;
+        }
+        .account-ticket-list-main {
+          display: flex;
+          flex: 1 1 auto;
+          flex-direction: column;
+          gap: 4px;
+          min-width: 0;
+        }
+        .account-ticket-list-main strong {
+          overflow-wrap: anywhere;
+          font-size: 0.92rem;
+        }
+        .account-ticket-list-main small {
+          color: var(--account-muted, #64748b);
+          font-size: 0.8rem;
+        }
+        .account-ticket-list-status {
+          flex: 0 0 auto;
+          color: var(--account-muted, #64748b);
+          font-size: 0.8rem;
+          font-weight: 600;
+        }
+        .account-ticket-list-chevron {
+          flex: 0 0 auto;
+          font-size: 1.25rem;
+          font-weight: 700;
+          color: var(--account-primary, #397da7);
+        }
+        .account-ticket-list-empty {
+          margin: 0;
+          padding: 14px;
+          border-radius: 10px;
+          background: var(--account-soft, #f5f7fa);
+          color: var(--account-muted, #64748b);
+        }
+        .account-ticket-result {
+          width: 100%;
+          min-width: 0;
+          overflow: hidden;
+        }
+        .account-ticket-result :global(.ticket-card) {
+          width: 100%;
+          min-width: 0;
+          box-sizing: border-box;
+        }
+        .account-ticket-result :global(.ticket-info-grid) {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 12px;
+          margin-top: 18px;
+        }
+        .account-ticket-result :global(.ticket-info-item) {
+          min-width: 0;
+          padding: 14px;
+          border: 1px solid var(--account-border, #e2e8f0);
+          border-radius: 12px;
+          background: var(--account-card, #fff);
+          overflow-wrap: anywhere;
+        }
+        .account-ticket-result :global(.ticket-actions) {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 10px;
+          margin-top: 18px;
+        }
+        .account-ticket-result :global(.ticket-actions button) {
+          min-height: 42px;
+          cursor: pointer;
+          font: inherit;
+        }
+        .account-ticket-progress {
+          margin-top: 22px;
+          padding: 20px;
+          border: 1px solid var(--account-border, #e2e8f0);
+          border-radius: 14px;
+          background: var(--account-card, #fff);
+          color: var(--account-text, #17212b);
+        }
+        .account-ticket-progress-heading {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 14px;
+          flex-wrap: wrap;
+        }
+        .account-ticket-progress-heading h3 {
+          margin: 5px 0 7px;
+          font-size: 1.15rem;
+        }
+        .account-ticket-progress-heading p {
+          margin: 0;
+          color: var(--account-muted, #64748b);
+          line-height: 1.6;
+        }
+        .account-ticket-progress-message,
+        .account-ticket-progress-error {
+          margin: 16px 0 0;
+          padding: 12px 14px;
+          border-radius: 10px;
+          background: var(--account-soft, #f5f7fa);
+        }
+        .account-ticket-progress-error {
+          color: #b42318;
+        }
+        .account-ticket-timeline {
+          list-style: none;
+          margin: 22px 0 0;
+          padding: 0;
+        }
+        .account-ticket-timeline-item {
+          position: relative;
+          display: flex;
+          gap: 14px;
+          min-height: 70px;
+        }
+        .account-ticket-timeline-item:not(:last-child)::before {
+          content: "";
+          position: absolute;
+          left: 6px;
+          top: 14px;
+          bottom: -1px;
+          width: 2px;
+          background: var(--account-border, #dbe3ea);
+        }
+        .account-ticket-timeline-marker {
+          position: relative;
+          z-index: 1;
+          flex: 0 0 14px;
+          width: 14px;
+          height: 14px;
+          margin-top: 3px;
+          border: 2px solid var(--account-primary, #397da7);
+          border-radius: 50%;
+          background: var(--account-card, #fff);
+        }
+        .account-ticket-timeline-content {
+          display: flex;
+          flex-direction: column;
+          gap: 5px;
+          padding-bottom: 18px;
+        }
+        .account-ticket-timeline-content strong {
+          font-weight: 700;
+        }
+        .account-ticket-timeline-content time {
+          color: var(--account-muted, #64748b);
+          font-size: 0.85rem;
+        }
+        @media (max-width: 600px) {
+          .account-ticket-list {
+            padding: 14px;
+          }
+          .account-ticket-list-item {
+            gap: 8px;
+            padding: 10px;
+          }
+          .account-ticket-list-status {
+            display: none;
+          }
+          .account-ticket-result :global(.ticket-info-grid) {
+            grid-template-columns: minmax(0, 1fr);
+          }
+          .account-ticket-progress {
+            padding: 15px;
+          }
+          .account-ticket-progress-heading {
+            flex-direction: column;
+          }
+        }
+      `}</style>
     </section>
   );
 }

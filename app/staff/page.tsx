@@ -1,20 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { supabase } from "@/lib/supabase";
-import UnreadBadge from "@/components/UnreadBadge";
-import ChatInbox from "@/components/chat/ChatInbox";
 import StaffRequestsPage from "./requests/page";
+import FloatingChatWidget from "@/components/chat/FloatingChatWidget";
+import NotificationBell from "@/components/NotificationBell";
 import AccountSettingsPage from "./settings/page";
-
-type StaffPresenceMember = {
-  id: string;
-  role: "user" | "staff" | "admin";
-  displayName: string;
-};
 
 type Service = {
   service_code: string;
@@ -128,11 +121,10 @@ function toLocalTimeInput(value: string | null) {
 }
 
 export default function Staff() {
-  const pathname = usePathname();
-  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
+  const [activeRequestCount, setActiveRequestCount] = useState(0);
 
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
@@ -144,9 +136,6 @@ export default function Staff() {
   const [staffName, setStaffName] = useState("Petugas VANTA");
   const [staffRole, setStaffRole] = useState("");
   const [staffAvatarUrl, setStaffAvatarUrl] = useState("");
-  const [onlineCustomers, setOnlineCustomers] = useState<StaffPresenceMember[]>(
-    [],
-  );
 
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [customerLoading, setCustomerLoading] = useState(false);
@@ -183,39 +172,7 @@ export default function Staff() {
     | "buat-pesanan"
     | "pelanggan"
     | "verifikasi-pembayaran"
-  >(pathname === "/staff/chat" ? "live-chat" : "dashboard");
-
-  // Sinkronkan halaman Live Chat dengan URL.
-  // Bagian internal Staff lainnya tetap berada di route /staff.
-  useEffect(() => {
-    if (pathname === "/staff/chat") {
-      setActiveSection("live-chat");
-    } else if (pathname === "/staff") {
-      setActiveSection((current) =>
-        current === "live-chat" ? "dashboard" : current,
-      );
-    }
-  }, [pathname]);
-
-  // Saat berpindah dari Live Chat ke menu Staff lain, kembalikan URL ke /staff.
-  // Jika sudah berada di /staff, cukup ganti konten tanpa reload halaman.
-  function navigateToSection(
-    section:
-      | "dashboard"
-      | "pesanan"
-      | "permintaan-user"
-      | "pengaturan-akun"
-      | "buat-pesanan"
-      | "pelanggan"
-      | "verifikasi-pembayaran",
-  ) {
-    setActiveSection(section);
-    setMobileMenuOpen(false);
-
-    if (pathname === "/staff/chat") {
-      router.push("/staff");
-    }
-  }
+  >("dashboard");
   const [darkMode, setDarkMode] = useState(false);
 
   useEffect(() => {
@@ -235,6 +192,34 @@ export default function Staff() {
   const [weight, setWeight] = useState("");
   const [note, setNote] = useState("");
   const [items, setItems] = useState<ItemInput[]>([]);
+
+  // Hitung badge Permintaan User dari baris tickets yang sama dengan daftar StaffRequestsPage.
+  // Permintaan lunas dan penolakan yang sudah dikonfirmasi tidak dihitung.
+  const loadActiveRequestCount = useCallback(async () => {
+    if (!supabase) return;
+
+    const { data, error } = await supabase
+      .from("tickets")
+      .select("payment_status,request_review_status,rejection_acknowledged_at")
+      .not("user_id", "is", null)
+      .is("deleted_at", null);
+
+    if (error) {
+      console.error("Gagal memperbarui jumlah Permintaan User:", error);
+      return;
+    }
+
+    const count = (data ?? []).filter(
+      (ticket) =>
+        ticket.payment_status !== "Lunas" &&
+        !(
+          ticket.request_review_status === "rejected" &&
+          ticket.rejection_acknowledged_at
+        ),
+    ).length;
+
+    setActiveRequestCount(count);
+  }, []);
 
   // ==========================================
   // LOAD DASHBOARD
@@ -519,8 +504,13 @@ export default function Staff() {
 
     setLoggedIn(true);
 
-    await Promise.all([loadDashboard(), loadCustomers(), loadPaymentProofs()]);
-  }, [loadDashboard]);
+    await Promise.all([
+      loadDashboard(),
+      loadCustomers(),
+      loadPaymentProofs(),
+      loadActiveRequestCount(),
+    ]);
+  }, [loadDashboard, loadActiveRequestCount]);
 
   useEffect(() => {
     void verifyStaff();
@@ -545,8 +535,35 @@ export default function Staff() {
     return () => subscription.unsubscribe();
   }, [verifyStaff]);
 
-  // Satu channel Presence untuk Staff: mempublikasikan status Staff
-  // sekaligus menerima daftar pelanggan online. Listener dipasang SEBELUM subscribe.
+  // Sinkronkan badge Permintaan User dan Verifikasi Pembayaran secara realtime.
+  // Badge pembayaran menghitung bukti dengan status pending dari payment_proofs.
+  useEffect(() => {
+    if (!supabase || !loggedIn) return;
+
+    void loadActiveRequestCount();
+    void loadPaymentProofs();
+
+    const channel = supabase
+      .channel("vanta-staff-sidebar-counts")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "tickets" },
+        () => void loadActiveRequestCount(),
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "payment_proofs" },
+        () => void loadPaymentProofs(),
+      )
+      .subscribe();
+
+    return () => {
+      void supabase?.removeChannel(channel);
+    };
+  }, [loggedIn, loadActiveRequestCount]);
+
+  // Keep staff/admin presence active across the entire /staff dashboard,
+  // not only while the Live Chat section is mounted.
   useEffect(() => {
     if (!supabase || !loggedIn || !staffRole) return;
 
@@ -565,55 +582,35 @@ export default function Staff() {
 
       presenceChannel = channel;
 
-      const updateOnlineCustomers = () => {
-        const members = Object.values(
-          channel.presenceState<StaffPresenceMember>(),
-        ).flat();
+      channel.subscribe(async (status) => {
+        if (status !== "SUBSCRIBED" || cancelled) return;
 
-        const customers = members.filter((member) => member.role === "user");
-        const uniqueCustomers = Array.from(
-          new Map(customers.map((member) => [member.id, member])).values(),
-        );
+        const identity = {
+          id: data.user.id,
+          role: staffRole === "admin" ? "admin" : "staff",
+          displayName: staffName || "Staff VANTA",
+        };
 
-        if (!cancelled) setOnlineCustomers(uniqueCustomers);
-      };
-
-      channel
-        .on("presence", { event: "sync" }, updateOnlineCustomers)
-        .on("presence", { event: "join" }, updateOnlineCustomers)
-        .on("presence", { event: "leave" }, updateOnlineCustomers)
-        .subscribe(async (status) => {
-          if (status !== "SUBSCRIBED" || cancelled) return;
-
-          const identity: StaffPresenceMember = {
-            id: data.user.id,
-            role: staffRole === "admin" ? "admin" : "staff",
-            displayName: staffName || "Staff VANTA",
-          };
-
-          const trackStatus = await channel.track(identity);
-          if (trackStatus !== "ok") {
-            console.error(
-              "Gagal mengirim status online Staff VANTA:",
-              trackStatus,
-            );
-          }
-
-          updateOnlineCustomers();
-        });
+        const { error: trackError } = await channel.track(identity);
+        if (trackError) {
+          console.error(
+            "Gagal mengirim status online Staff VANTA:",
+            trackError,
+          );
+        }
+      });
     }
 
     void publishStaffPresence();
 
     return () => {
       cancelled = true;
-      setOnlineCustomers([]);
       if (presenceChannel && supabase) {
         void supabase.removeChannel(presenceChannel);
         presenceChannel = null;
       }
     };
-  }, [loggedIn, staffRole]);
+  }, [loggedIn, staffName, staffRole]);
 
   async function logout() {
     if (!supabase) return;
@@ -1341,6 +1338,7 @@ export default function Staff() {
     <main
       className={`shell staff-app${mobileMenuOpen ? " sidebar-open" : " sidebar-closed"}`}
     >
+      <FloatingChatWidget />
       <aside
         id="vanta-staff-sidebar"
         className={`staff-sidebar${mobileMenuOpen ? " is-open" : ""}`}
@@ -1357,7 +1355,10 @@ export default function Staff() {
           <button
             type="button"
             className={`sidebar-link${activeSection === "dashboard" ? " active" : ""}`}
-            onClick={() => navigateToSection("dashboard")}
+            onClick={() => {
+              setActiveSection("dashboard");
+              setMobileMenuOpen(false);
+            }}
           >
             ▦ Dashboard
           </button>
@@ -1369,7 +1370,10 @@ export default function Staff() {
           <button
             type="button"
             className={`sidebar-link${activeSection === "pesanan" ? " active" : ""}`}
-            onClick={() => navigateToSection("pesanan")}
+            onClick={() => {
+              setActiveSection("pesanan");
+              setMobileMenuOpen(false);
+            }}
           >
             ▤ Daftar pesanan
           </button>
@@ -1377,7 +1381,10 @@ export default function Staff() {
           <button
             type="button"
             className={`sidebar-link${activeSection === "buat-pesanan" ? " active" : ""}`}
-            onClick={() => navigateToSection("buat-pesanan")}
+            onClick={() => {
+              setActiveSection("buat-pesanan");
+              setMobileMenuOpen(false);
+            }}
           >
             ＋ Buat pesanan
           </button>
@@ -1385,11 +1392,19 @@ export default function Staff() {
           <button
             type="button"
             className={`sidebar-link${activeSection === "verifikasi-pembayaran" ? " active" : ""}`}
-            onClick={() => navigateToSection("verifikasi-pembayaran")}
+            onClick={() => {
+              setActiveSection("verifikasi-pembayaran");
+              setMobileMenuOpen(false);
+            }}
           >
             ◈ Verifikasi Pembayaran
             {pendingProofCount > 0 && (
-              <span className="order-count">{pendingProofCount}</span>
+              <span
+                className="order-count"
+                aria-label={`${pendingProofCount} bukti pembayaran menunggu verifikasi`}
+              >
+                {pendingProofCount}
+              </span>
             )}
           </button>
         </div>
@@ -1400,28 +1415,24 @@ export default function Staff() {
           <button
             type="button"
             className={`sidebar-link${activeSection === "permintaan-user" ? " active" : ""}`}
-            onClick={() => navigateToSection("permintaan-user")}
-          >
-            Permintaan User <UnreadBadge kind="requests" />
-          </button>
-
-          <Link
-            href="/staff/chat"
-            className={`sidebar-link${activeSection === "live-chat" ? " active" : ""}`}
             onClick={() => {
-              setActiveSection("live-chat");
-              if (window.matchMedia("(max-width: 800px)").matches) {
-                setMobileMenuOpen(false);
-              }
+              setActiveSection("permintaan-user");
+              setMobileMenuOpen(false);
             }}
           >
-            ◉ Live Chat
-          </Link>
+            Permintaan User
+            {activeRequestCount > 0 && (
+              <span className="order-count">{activeRequestCount}</span>
+            )}
+          </button>
 
           <button
             type="button"
             className={`sidebar-link${activeSection === "pelanggan" ? " active" : ""}`}
-            onClick={() => navigateToSection("pelanggan")}
+            onClick={() => {
+              setActiveSection("pelanggan");
+              setMobileMenuOpen(false);
+            }}
           >
             ♙ Data pelanggan
           </button>
@@ -1433,7 +1444,10 @@ export default function Staff() {
           <button
             type="button"
             className={`sidebar-link${activeSection === "pengaturan-akun" ? " active" : ""}`}
-            onClick={() => navigateToSection("pengaturan-akun")}
+            onClick={() => {
+              setActiveSection("pengaturan-akun");
+              setMobileMenuOpen(false);
+            }}
           >
             ⚙ Pengaturan Akun
           </button>
@@ -1446,12 +1460,7 @@ export default function Staff() {
                 <img
                   src={staffAvatarUrl}
                   alt="Foto profil Staff"
-                  style={{
-                    width: "100%",
-                    height: "100%",
-                    objectFit: "cover",
-                    borderRadius: "50%",
-                  }}
+                  className={"vanta-staff-inline-1"}
                 />
               ) : (
                 staffName.charAt(0).toUpperCase()
@@ -1526,6 +1535,18 @@ export default function Staff() {
               ↻ Perbarui
             </button>
 
+            <NotificationBell
+              role="staff"
+              onNavigate={(target) =>
+                setActiveSection(
+                  target as
+                    | "dashboard"
+                    | "permintaan-user"
+                    | "verifikasi-pembayaran",
+                )
+              }
+            />
+
             <button
               type="button"
               className="vanta-theme-toggle"
@@ -1581,7 +1602,7 @@ export default function Staff() {
                   className="primary"
                   type="button"
                   onClick={() => {
-                    navigateToSection("buat-pesanan");
+                    setActiveSection("buat-pesanan");
                     setShowForm(true);
                     window.scrollTo({ top: 0, behavior: "smooth" });
                   }}
@@ -1612,210 +1633,6 @@ export default function Staff() {
             <section className="staff-section-card staff-requests-host">
               <StaffRequestsPage />
             </section>
-          )}
-
-          {activeSection === "live-chat" && (
-            <div
-              className="staff-live-chat-page"
-              style={{
-                width: "100%",
-                minWidth: 0,
-                padding: "8px 0 18px",
-              }}
-            >
-              <nav
-                aria-label="Breadcrumb"
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  alignItems: "center",
-                  gap: "9px",
-                  marginBottom: "22px",
-                  color: "#89959e",
-                  fontSize: "11px",
-                  fontWeight: 600,
-                }}
-              >
-                <Link
-                  href="/staff"
-                  style={{ color: "#3976a8", textDecoration: "none" }}
-                >
-                  Dashboard Staff
-                </Link>
-                <span>/</span>
-                <span>Pelayanan pelanggan</span>
-                <span>/</span>
-                <strong style={{ color: "#42515b" }}>Live Chat</strong>
-              </nav>
-
-              <header
-                style={{
-                  display: "flex",
-                  alignItems: "flex-end",
-                  justifyContent: "space-between",
-                  flexWrap: "wrap",
-                  gap: "20px",
-                  marginBottom: "24px",
-                }}
-              >
-                <div>
-                  <span
-                    style={{
-                      display: "inline-block",
-                      marginBottom: "9px",
-                      color: "#3976a8",
-                      fontSize: "10px",
-                      fontWeight: 800,
-                      letterSpacing: "1.35px",
-                    }}
-                  >
-                    CUSTOMER COMMUNICATION
-                  </span>
-                  <h2
-                    style={{
-                      margin: 0,
-                      color: "var(--text, #202c35)",
-                      fontSize: "clamp(25px, 3vw, 32px)",
-                      fontWeight: 800,
-                      letterSpacing: "-1px",
-                    }}
-                  >
-                    Live Chat VANTA
-                  </h2>
-                  <p
-                    style={{
-                      maxWidth: "680px",
-                      margin: "9px 0 0",
-                      color: "var(--muted, #71808a)",
-                      fontSize: "13px",
-                      lineHeight: 1.7,
-                    }}
-                  >
-                    Kelola percakapan pelanggan, tanggapi pertanyaan, dan bantu
-                    pelanggan mendapatkan informasi layanan laundry.
-                  </p>
-                </div>
-
-                <Link
-                  href="/staff"
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: "9px",
-                    minHeight: "42px",
-                    padding: "0 15px",
-                    border: "1px solid #dce4e9",
-                    borderRadius: "10px",
-                    background: "#fff",
-                    color: "#405361",
-                    fontSize: "12px",
-                    fontWeight: 700,
-                    textDecoration: "none",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  ← Kembali ke Dashboard
-                </Link>
-              </header>
-
-              <section
-                aria-label="Pusat Live Chat"
-                style={{
-                  minWidth: 0,
-                  overflow: "hidden",
-                  border: "1px solid #e1e7ec",
-                  borderRadius: "17px",
-                  background: "#fff",
-                  boxShadow: "0 8px 28px rgba(26, 42, 54, 0.055)",
-                }}
-              >
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    flexWrap: "wrap",
-                    gap: "16px",
-                    padding: "19px 22px",
-                    borderBottom: "1px solid #e9eef1",
-                  }}
-                >
-                  <div>
-                    <h3
-                      style={{
-                        margin: 0,
-                        color: "#2a3740",
-                        fontSize: "14px",
-                        fontWeight: 800,
-                      }}
-                    >
-                      Pusat Percakapan
-                    </h3>
-                    <p
-                      style={{
-                        margin: "5px 0 0",
-                        color: "#84919a",
-                        fontSize: "11px",
-                      }}
-                    >
-                      Daftar pelanggan dan pesan masuk.
-                    </p>
-                  </div>
-                  <span
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "7px",
-                      padding: "7px 10px",
-                      border: "1px solid #dcefe5",
-                      borderRadius: "999px",
-                      background: "#f0f8f3",
-                      color: "#287653",
-                      fontSize: "10px",
-                      fontWeight: 700,
-                    }}
-                  >
-                    <span
-                      aria-hidden="true"
-                      style={{
-                        width: "7px",
-                        height: "7px",
-                        borderRadius: "50%",
-                        background: "#2e9a68",
-                      }}
-                    />
-                    Layanan chat
-                  </span>
-                </div>
-
-                <div
-                  className="staff-chat-content"
-                  style={{
-                    minWidth: 0,
-                    minHeight: "600px",
-                    background: "#fff",
-                  }}
-                >
-                  <ChatInbox onlineCustomers={onlineCustomers} />
-                </div>
-              </section>
-
-              <footer
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  flexWrap: "wrap",
-                  gap: "16px",
-                  padding: "17px 3px 0",
-                  color: "#98a3aa",
-                  fontSize: "10px",
-                }}
-              >
-                <span>VANTA · LaundryUNAI</span>
-                <span>Sistem Pelayanan Pelanggan</span>
-              </footer>
-            </div>
           )}
 
           {activeSection === "pengaturan-akun" && (
@@ -2177,37 +1994,6 @@ export default function Staff() {
                 </select>
               </div>
 
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 12,
-                  flexWrap: "wrap",
-                  margin: "14px 0",
-                  padding: 12,
-                  border: "1px solid #fecaca",
-                  borderRadius: 12,
-                  background: "#fffafa",
-                }}
-              >
-                <span>{selectedOrderIds.length} pesanan dipilih</span>
-                <button
-                  type="button"
-                  className="remove-item"
-                  disabled={submitting || selectedOrderIds.length === 0}
-                  onClick={() => {
-                    setPermanentDeleteReason("");
-                    setShowPermanentDeleteModal(true);
-                  }}
-                  style={{ color: "#b91c1c", fontWeight: 700 }}
-                >
-                  {submitting
-                    ? "Memproses..."
-                    : `Hapus permanen (${selectedOrderIds.length})`}
-                </button>
-              </div>
-
               {loading ? (
                 <p className="muted">Memuat data pesanan...</p>
               ) : filteredOrders.length === 0 ? (
@@ -2222,13 +2008,7 @@ export default function Staff() {
                     <thead>
                       <tr>
                         <th>
-                          <label
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: 8,
-                            }}
-                          >
+                          <label className={"vanta-staff-inline-2"}>
                             <input
                               type="checkbox"
                               aria-label="Pilih semua pesanan yang tampil"
@@ -2270,14 +2050,7 @@ export default function Staff() {
                       {filteredOrders.map((order) => (
                         <tr key={order.id}>
                           <td>
-                            <label
-                              style={{
-                                display: "inline-flex",
-                                alignItems: "center",
-                                gap: 8,
-                                marginBottom: 8,
-                              }}
-                            >
+                            <label className={"vanta-staff-inline-3"}>
                               <input
                                 type="checkbox"
                                 aria-label={`Pilih pesanan ${order.ticket_code ?? order.customer_name ?? order.id}`}
@@ -2335,14 +2108,8 @@ export default function Staff() {
                           </td>
 
                           <td>
-                            <div
-                              style={{
-                                display: "grid",
-                                gap: 7,
-                                minWidth: 190,
-                              }}
-                            >
-                              <small style={{ color: "#64748b" }}>
+                            <div className={"vanta-staff-inline-4"}>
+                              <small className={"vanta-staff-inline-5"}>
                                 Saat ini:{" "}
                                 {order.estimated_at
                                   ? dateFormat(order.estimated_at)
@@ -2366,15 +2133,7 @@ export default function Staff() {
                                 disabled={
                                   submitting || order.status === "Dibatalkan"
                                 }
-                                style={{
-                                  width: "100%",
-                                  minWidth: 0,
-                                  boxSizing: "border-box",
-                                  padding: "8px",
-                                  border: "1px solid #cbd5e1",
-                                  borderRadius: 8,
-                                  font: "inherit",
-                                }}
+                                className={"vanta-staff-inline-6"}
                               />
                               <input
                                 type="time"
@@ -2394,19 +2153,13 @@ export default function Staff() {
                                 disabled={
                                   submitting || order.status === "Dibatalkan"
                                 }
-                                style={{
-                                  width: "100%",
-                                  minWidth: 0,
-                                  boxSizing: "border-box",
-                                  padding: "8px",
-                                  border: "1px solid #cbd5e1",
-                                  borderRadius: 8,
-                                  font: "inherit",
-                                }}
+                                className={"vanta-staff-inline-7"}
                               />
                               <button
                                 type="button"
-                                className="primary"
+                                className={
+                                  "primary" + " " + "vanta-staff-inline-8"
+                                }
                                 disabled={
                                   submitting ||
                                   order.status === "Dibatalkan" ||
@@ -2425,7 +2178,6 @@ export default function Staff() {
                                     order.estimated_at,
                                   )
                                 }
-                                style={{ whiteSpace: "nowrap" }}
                               >
                                 Simpan estimasi
                               </button>
@@ -2447,13 +2199,7 @@ export default function Staff() {
                           </td>
 
                           <td>
-                            <div
-                              style={{
-                                display: "flex",
-                                flexDirection: "column",
-                                gap: "8px",
-                              }}
-                            >
+                            <div className={"vanta-staff-inline-9"}>
                               <span
                                 className={`payment-pill ${
                                   order.payment_status === "Lunas"
@@ -2484,14 +2230,7 @@ export default function Staff() {
                           </td>
 
                           <td>
-                            <div
-                              style={{
-                                display: "flex",
-                                flexDirection: "column",
-                                gap: "8px",
-                                alignItems: "flex-start",
-                              }}
-                            >
+                            <div className={"vanta-staff-inline-10"}>
                               {order.status !== "Dibatalkan" ? (
                                 <button
                                   type="button"
@@ -2514,6 +2253,33 @@ export default function Staff() {
                   </table>
                 </div>
               )}
+
+              <div className={"vanta-staff-inline-11"}>
+                <span>{selectedOrderIds.length} pesanan dipilih</span>
+                <div className={"vanta-staff-inline-12"}>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={loading || submitting}
+                    onClick={() => void loadDashboard()}
+                  >
+                    {loading ? "Memuat..." : "↻ Perbarui"}
+                  </button>
+                  <button
+                    type="button"
+                    className={"remove-item" + " " + "vanta-staff-inline-13"}
+                    disabled={submitting || selectedOrderIds.length === 0}
+                    onClick={() => {
+                      setPermanentDeleteReason("");
+                      setShowPermanentDeleteModal(true);
+                    }}
+                  >
+                    {submitting
+                      ? "Memproses..."
+                      : `Hapus permanen (${selectedOrderIds.length})`}
+                  </button>
+                </div>
+              </div>
             </section>
           )}
 
@@ -2611,12 +2377,7 @@ export default function Staff() {
                                 <img
                                   src={proof.image_url}
                                   alt="Bukti transfer pelanggan"
-                                  style={{
-                                    width: 110,
-                                    height: 110,
-                                    objectFit: "cover",
-                                    borderRadius: 10,
-                                  }}
+                                  className={"vanta-staff-inline-14"}
                                 />
 
                                 <small>Lihat gambar</small>
@@ -2649,13 +2410,7 @@ export default function Staff() {
 
                           <td>
                             {proof.status === "pending" ? (
-                              <div
-                                style={{
-                                  display: "flex",
-                                  flexDirection: "column",
-                                  gap: 8,
-                                }}
-                              >
+                              <div className={"vanta-staff-inline-15"}>
                                 <button
                                   type="button"
                                   className="primary"
@@ -2776,60 +2531,27 @@ export default function Staff() {
               setShowPermanentDeleteModal(false);
             }
           }}
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 9999,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: 20,
-            background: "rgba(15, 23, 42, 0.58)",
-          }}
+          className={"vanta-staff-inline-16"}
         >
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="permanent-delete-title"
-            style={{
-              width: "min(100%, 540px)",
-              maxHeight: "85vh",
-              overflowY: "auto",
-              padding: 24,
-              borderRadius: 18,
-              background: "#ffffff",
-              color: "#172033",
-              boxShadow: "0 24px 70px rgba(0,0,0,.25)",
-            }}
+            className={"vanta-staff-inline-17"}
           >
-            <h2
-              id="permanent-delete-title"
-              style={{ margin: "0 0 8px", color: "#b91c1c" }}
-            >
+            <h2 id="permanent-delete-title" className={"vanta-staff-inline-18"}>
               Hapus pesanan secara permanen
             </h2>
-            <p style={{ margin: "0 0 14px", lineHeight: 1.55 }}>
+            <p className={"vanta-staff-inline-19"}>
               Kamu memilih <b>{selectedOrderIds.length} pesanan</b>. Hanya
               pesanan dengan pembayaran Lunas yang dapat dipilih untuk dihapus.
               Tindakan ini tidak dapat dibatalkan.
             </p>
-            <div
-              style={{
-                maxHeight: 130,
-                overflowY: "auto",
-                padding: 12,
-                border: "1px solid #e5e7eb",
-                borderRadius: 10,
-                marginBottom: 16,
-              }}
-            >
+            <div className={"vanta-staff-inline-20"}>
               {orders
                 .filter((order) => selectedOrderIds.includes(order.id))
                 .map((order) => (
-                  <div
-                    key={order.id}
-                    style={{ padding: "4px 0", fontSize: 13 }}
-                  >
+                  <div key={order.id} className={"vanta-staff-inline-21"}>
                     <b>{order.ticket_code ?? order.id}</b> —{" "}
                     {order.customer_name ?? "Pelanggan"} —{" "}
                     {money(Number(order.total_amount ?? 0))}
@@ -2838,9 +2560,10 @@ export default function Staff() {
             </div>
             <label
               htmlFor="permanent-delete-reason"
-              style={{ display: "block", fontWeight: 700, marginBottom: 7 }}
+              className={"vanta-staff-inline-22"}
             >
-              Alasan penghapusan <span style={{ color: "#dc2626" }}>*</span>
+              Alasan penghapusan{" "}
+              <span className={"vanta-staff-inline-23"}>*</span>
             </label>
             <textarea
               id="permanent-delete-reason"
@@ -2850,29 +2573,12 @@ export default function Staff() {
               rows={4}
               maxLength={500}
               required
-              style={{
-                width: "100%",
-                boxSizing: "border-box",
-                resize: "vertical",
-                padding: 12,
-                border: "1px solid #cbd5e1",
-                borderRadius: 10,
-                font: "inherit",
-                marginBottom: 6,
-              }}
+              className={"vanta-staff-inline-24"}
             />
-            <small style={{ color: "#64748b" }}>
+            <small className={"vanta-staff-inline-25"}>
               {permanentDeleteReason.length}/500 karakter
             </small>
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "flex-end",
-                gap: 10,
-                flexWrap: "wrap",
-                marginTop: 20,
-              }}
-            >
+            <div className={"vanta-staff-inline-26"}>
               <button
                 type="button"
                 className="secondary"
@@ -2883,19 +2589,13 @@ export default function Staff() {
               </button>
               <button
                 type="button"
-                className="remove-item"
+                className={"remove-item" + " " + "vanta-staff-inline-27"}
                 disabled={
                   submitting ||
                   !permanentDeleteReason.trim() ||
                   selectedOrderIds.length === 0
                 }
                 onClick={() => void permanentlyDeleteSelectedOrders()}
-                style={{
-                  background: "#b91c1c",
-                  color: "#ffffff",
-                  borderColor: "#b91c1c",
-                  fontWeight: 700,
-                }}
               >
                 {submitting
                   ? "Menghapus..."

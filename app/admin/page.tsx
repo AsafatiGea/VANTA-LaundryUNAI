@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import ChatInbox from "@/components/chat/ChatInbox";
+import FloatingChatWidget from "@/components/chat/FloatingChatWidget";
+import NotificationBell from "@/components/NotificationBell";
 
 type Section =
   | "dashboard"
@@ -1311,15 +1313,6 @@ export default function AdminPage() {
           </span>
           <button
             type="button"
-            className={`admin-sidebar-link${activeSection === "live-chat" ? " active" : ""}`}
-            onClick={() => navigateSection("live-chat")}
-            aria-current={activeSection === "live-chat" ? "page" : undefined}
-          >
-            <span aria-hidden="true">◎</span>
-            Live Chat
-          </button>
-          <button
-            type="button"
             className={`admin-sidebar-link${activeSection === "ratings" ? " active" : ""}`}
             onClick={() => navigateSection("ratings")}
             aria-current={activeSection === "ratings" ? "page" : undefined}
@@ -1460,6 +1453,11 @@ export default function AdminPage() {
               <span className="admin-data-indicator-dot" />
               Data aktif Supabase
             </span>
+
+            <NotificationBell
+              role="admin"
+              onNavigate={(target) => navigateSection(target as Section)}
+            />
 
             <button
               type="button"
@@ -4570,6 +4568,7 @@ export default function AdminPage() {
           flex: 0 0 38px;
         }
       `}</style>
+      <FloatingChatWidget />
     </main>
   );
 }

@@ -260,28 +260,28 @@ export async function sendChatMessage(
   messageType = "text",
 ) {
   const client = getClient();
-  const user = await getCurrentChatUser();
-  const role = await getChatRole();
   const trimmedContent = content.trim();
 
   if (!trimmedContent) throw new Error("Pesan tidak boleh kosong.");
 
-  const { data, error } = await client
-    .from("chat_messages")
-    .insert({
-      conversation_id: conversationId,
-      sender_id: user.id,
-      sender_role: role,
-      message_type: messageType,
-      content: trimmedContent,
-      is_read: false,
-      created_at: new Date().toISOString(),
-    })
-    .select("*")
-    .single();
+  // Pengiriman dilakukan melalui RPC agar validasi pengirim, role, dan
+  // kepemilikan percakapan dilakukan secara atomik di database.
+  const { data, error } = await (client as any).rpc("chat_send_message", {
+    p_conversation_id: conversationId,
+    p_content: trimmedContent,
+    p_message_type: messageType,
+  });
 
   if (error) throw error;
-  return data as ChatMessage;
+
+  const message = Array.isArray(data) ? data[0] : data;
+  if (!message?.id) {
+    throw new Error(
+      "Pesan tidak tersimpan: Supabase tidak mengembalikan pesan.",
+    );
+  }
+
+  return message as ChatMessage;
 }
 
 export async function markConversationAsRead(
