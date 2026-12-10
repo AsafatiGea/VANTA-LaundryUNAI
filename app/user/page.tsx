@@ -659,7 +659,7 @@ export default function AccountPage() {
       const { error } = await supabase.rpc("customer_rate_order", {
         p_ticket_id: ticketId,
         p_rating: draftRating,
-        p_comment: draftReview.trim() || null,
+        p_comment: draftReview.trim(),
       });
       if (error) throw error;
 
